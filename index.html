@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HSEEP 幕僚實戰演練輔助系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e3a8a',   // 主色調：深藍
+                        secondary: '#3b82f6', // 次色調：亮藍
+                        accent: '#f59e0b',    // 強調色：琥珀橘
+                        dark: '#1f2937',      // 深灰色文字
+                        light: '#f3f4f6'      // 淺灰色背景
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* === 系統通用與動畫樣式 === */
+        /* [擴充提示] 頁籤切換核心邏輯，帶有 active class 的區塊會顯示並自帶淡入動畫 */
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .checklist-item.checked { text-decoration: line-through; color: #9ca3af; }
+        .source-badge { display: inline-flex; align-items: center; gap: 0.25rem; background-color: #e0e7ff; color: #3730a3; font-size: 0.75rem; padding: 0.125rem 0.5rem; border-radius: 9999px; font-weight: 600; border: 1px solid #c7d2fe; vertical-align: middle; margin-left: 0.5rem;}
+        
+        /* 隱藏主程式，直到登入成功 */
+        #mainApp { display: none; }
+        
+        /* 防止反白選取文字 (進階保護) */
+        .no-select {
+            -webkit-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+
+        /* 擴充模組專用樣式：時間軸線條 */
+        .timeline-line::before {
+            content: '';
+            position: absolute;
+            left: 1.5rem;
+            top: 2rem;
+            bottom: 0;
+            width: 2px;
+            background-color: #e2e8f0;
+            z-index: 0;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased no-select">
+
+    <div id="loginOverlay" class="fixed inset-0 bg-slate-900 z-[100] flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl max-w-sm w-full mx-4 border-t-4 border-primary transform transition-all">
+            <div class="text-center mb-6">
+                <div class="bg-blue-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 border border-blue-100">
+                    <i class="fa-solid fa-shield-halved text-3xl text-primary"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800">系統登入</h2>
+                <p class="text-slate-500 text-sm mt-1">HSEEP 幕僚實戰演練輔助系統</p>
+            </div>
+            <div class="space-y-5">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1"><i class="fa-solid fa-user text-slate-400 mr-1"></i> 帳號</label>
+                    <input type="text" id="username" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all" placeholder="預設: admin" onkeypress="handleEnter(event)">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1"><i class="fa-solid fa-lock text-slate-400 mr-1"></i> 密碼</label>
+                    <input type="password" id="password" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all" placeholder="預設: 1234" onkeypress="handleEnter(event)">
+                </div>
+                <div id="loginError" class="text-red-600 text-sm hidden font-medium text-center bg-red-50 py-2 rounded">
+                    <i class="fa-solid fa-circle-exclamation mr-1"></i> 帳號或密碼錯誤！
+                </div>
+                <button onclick="handleLogin()" class="w-full bg-primary hover:bg-blue-800 text-white font-bold py-2.5 px-4 rounded-lg shadow transition-colors flex justify-center items-center gap-2">
+                    登入系統 <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                </button>
+            </div>
+            <div class="mt-6 text-center text-xs text-slate-400">
+                <i class="fa-solid fa-lock"></i> 系統受到安全防護機制監控
+            </div>
+        </div>
+    </div>
+
+    <div id="mainApp">
+        <header class="bg-primary text-white shadow-md">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-shield-halved text-2xl text-accent"></i>
+                    <div>
+                        <h1 class="text-xl font-bold">HSEEP 幕僚實戰演練輔助系統</h1>
+                        <p class="text-xs text-blue-200 mt-0.5">依據內政部消防署教材與 HSEEP 指導手冊建置</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-sm bg-blue-800 px-3 py-1 rounded-full border border-blue-700 hidden md:block">
+                        <i class="fa-solid fa-user-gear mr-1"></i> 管理員模式
+                    </div>
+                    <button onclick="logout()" class="text-sm text-blue-200 hover:text-white transition-colors" title="登出">
+                        <i class="fa-solid fa-right-from-bracket text-lg"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row gap-8">
+            
+            <div class="w-full md:w-64 shrink-0">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden sticky top-8">
+                    <div class="p-4 bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 flex justify-between items-center">
+                        系統導覽模組
+                        <i class="fa-solid fa-bars text-slate-400"></i>
+                    </div>
+                    <nav class="flex flex-col p-2 space-y-1" id="tabs">
+                        <div class="px-3 pt-2 pb-1 text-xs font-bold text-slate-400 uppercase tracking-wider">基礎概念</div>
+                        <button onclick="switchTab('basic')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-primary bg-blue-50" data-target="basic">
+                            <i class="fa-solid fa-book-open w-6 text-center mr-2"></i> HSEEP 基礎知識
+                        </button>
+                        <button onclick="switchTab('type-select')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="type-select">
+                            <i class="fa-solid fa-code-branch w-6 text-center mr-2"></i> 演習類型診斷器
+                        </button>
+                        <button onclick="switchTab('docs')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="docs">
+                            <i class="fa-solid fa-folder-open w-6 text-center mr-2"></i> 演習文件體系
+                        </button>
+                        <div class="px-3 pt-3 pb-1 text-xs font-bold text-slate-400 uppercase tracking-wider">規劃與執行</div>
+                        <button onclick="switchTab('design')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="design">
+                            <i class="fa-solid fa-compass-drafting w-6 text-center mr-2"></i> 演習設計與開發
+                        </button>
+                        <button onclick="switchTab('roles')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="roles">
+                            <i class="fa-solid fa-users w-6 text-center mr-2"></i> 控制與評核角色
+                        </button>
+                        <button onclick="switchTab('briefings')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="briefings">
+                            <i class="fa-solid fa-clipboard-list w-6 text-center mr-2"></i> 定位簡報檢核表
+                        </button>
+                        <button onclick="switchTab('msel')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="msel">
+                            <i class="fa-solid fa-bolt w-6 text-center mr-2"></i> MSEL 腳本與糾錯
+                        </button>
+                        <div class="px-3 pt-3 pb-1 text-xs font-bold text-slate-400 uppercase tracking-wider">評核與精進</div>
+                        <button onclick="switchTab('eeg-tools')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="eeg-tools">
+                            <i class="fa-solid fa-table-cells-large w-6 text-center mr-2"></i> EEG 評核工具
+                        </button>
+                        <button onclick="switchTab('eeg')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="eeg">
+                            <i class="fa-solid fa-pen-to-square w-6 text-center mr-2"></i> 評核紀錄練習
+                        </button>
+                        <button onclick="switchTab('aar-ip')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="aar-ip">
+                            <i class="fa-solid fa-chart-line w-6 text-center mr-2"></i> 總結與精進(SMART)
+                        </button>
+                        <div class="px-3 pt-3 pb-1 text-xs font-bold text-slate-400 uppercase tracking-wider">資源</div>
+                        <button onclick="switchTab('references')" class="tab-btn w-full text-left px-4 py-3 rounded-lg transition-colors hover:bg-slate-100 font-medium text-slate-600" data-target="references">
+                            <i class="fa-solid fa-link w-6 text-center mr-2"></i> 參考資料
+                        </button>
+                    </nav>
+                </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+                
+                <div id="basic" class="tab-content active">
+                    <h2 class="text-2xl font-bold text-dark mb-2">HSEEP 基礎與精神</h2>
+                    <p class="text-slate-500 mb-6 text-sm">演習不是演戲，而是對現有計畫與資源的壓力測試。目標是找出問題，而不是展現完美的秀。</p>
+
+                    <!-- HSEEP 演習週期 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-1 border-l-4 border-primary pl-3">HSEEP 演習週期 (Exercise Cycle)</h3>
+                        <p class="text-xs text-slate-500 mb-4 pl-4">本系統各頁籤對應週期中的每一個階段，循環式地精進組織整備能力。</p>
+                        <div class="flex flex-col md:flex-row items-center justify-center gap-2 md:gap-0">
+                            <button onclick="switchTab('design')" class="w-full md:w-auto bg-primary text-white text-center px-4 py-3 rounded-lg md:rounded-r-none shadow hover:bg-blue-800 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-compass-drafting block text-xl mb-1"></i>
+                                <span class="text-xs font-bold">設計與開發</span>
+                            </button>
+                            <div class="text-slate-400 text-xl rotate-90 md:rotate-0">→</div>
+                            <button onclick="switchTab('msel')" class="w-full md:w-auto bg-blue-600 text-white text-center px-4 py-3 shadow hover:bg-blue-700 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-bolt block text-xl mb-1"></i>
+                                <span class="text-xs font-bold">演習執行</span>
+                            </button>
+                            <div class="text-slate-400 text-xl rotate-90 md:rotate-0">→</div>
+                            <button onclick="switchTab('eeg-tools')" class="w-full md:w-auto bg-emerald-600 text-white text-center px-4 py-3 shadow hover:bg-emerald-700 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-magnifying-glass-chart block text-xl mb-1"></i>
+                                <span class="text-xs font-bold">評核</span>
+                            </button>
+                            <div class="text-slate-400 text-xl rotate-90 md:rotate-0">→</div>
+                            <button onclick="switchTab('aar-ip')" class="w-full md:w-auto bg-accent text-white text-center px-4 py-3 shadow hover:bg-amber-600 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-chart-line block text-xl mb-1"></i>
+                                <span class="text-xs font-bold">精進規劃</span>
+                            </button>
+                            <div class="text-slate-400 text-xl rotate-90 md:rotate-0">→</div>
+                            <button onclick="switchTab('type-select')" class="w-full md:w-auto bg-slate-600 text-white text-center px-4 py-3 rounded-lg md:rounded-l-none shadow hover:bg-slate-700 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-rotate block text-xl mb-1"></i>
+                                <span class="text-xs font-bold">專案管理</span>
+                            </button>
+                        </div>
+                        <p class="text-center text-xs text-slate-400 mt-3"><i class="fa-solid fa-hand-pointer mr-1"></i>點擊任一階段可直接跳轉至對應頁籤</p>
+                    </div>
+
+                    <!-- HSEEP 六大基本原則 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-secondary pl-3">HSEEP 六大基本原則</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 flex items-start gap-3">
+                                <div class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">1</div>
+                                <div><h4 class="font-bold text-sm text-slate-800 mb-1">高階主管指導</h4><p class="text-xs text-slate-600">演習方向與目標必須由首長與資深官員確認，確保演習符合組織整備優先順序。</p></div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 flex items-start gap-3">
+                                <div class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">2</div>
+                                <div><h4 class="font-bold text-sm text-slate-800 mb-1">風險知情</h4><p class="text-xs text-slate-600">演習設計必須反映該轄區的真實威脅與危害風險，因地制宜，而非照本宣科。</p></div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 flex items-start gap-3">
+                                <div class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">3</div>
+                                <div><h4 class="font-bold text-sm text-slate-800 mb-1">能力為基礎、目標導向</h4><p class="text-xs text-slate-600">所有演習目標必須對應至具體的核心能力，並以 <strong>SMART</strong> 原則設定可驗證的目標。</p></div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 flex items-start gap-3">
+                                <div class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">4</div>
+                                <div><h4 class="font-bold text-sm text-slate-800 mb-1">漸進式演習規劃</h4><p class="text-xs text-slate-600">從研討→桌上演練→功能演習→全尺度，難度逐步提升，能力循序建立。</p></div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 flex items-start gap-3">
+                                <div class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">5</div>
+                                <div><h4 class="font-bold text-sm text-slate-800 mb-1">全社群整合</h4><p class="text-xs text-slate-600">整備是全社群的責任：政府、私部門、NGO、社區都應納入演習規劃與參與。</p></div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 flex items-start gap-3">
+                                <div class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">6</div>
+                                <div><h4 class="font-bold text-sm text-slate-800 mb-1">通用方法</h4><p class="text-xs text-slate-600">採用一致的術語、文件格式與評核標準，確保跨單位、跨轄區的協作無縫接軌。</p></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-primary pl-3">整備作業循環 (Preparedness Cycle)</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+                            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col items-center"><i class="fa-solid fa-file-signature text-2xl text-blue-500 mb-2"></i><h4 class="font-bold text-sm">1. 計畫</h4></div>
+                            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col items-center"><i class="fa-solid fa-sitemap text-2xl text-blue-500 mb-2"></i><h4 class="font-bold text-sm">2. 組織與準備</h4></div>
+                            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col items-center"><i class="fa-solid fa-person-chalkboard text-2xl text-blue-500 mb-2"></i><h4 class="font-bold text-sm">3. 教育訓練</h4></div>
+                            <div class="bg-blue-100 p-4 rounded-lg border-2 border-blue-500 ring-2 ring-blue-300 transform scale-105 flex flex-col items-center"><i class="fa-solid fa-person-running text-2xl text-primary mb-2"></i><h4 class="font-bold text-sm text-primary">4. 演習演練</h4><span class="text-xs text-blue-600 mt-1">← 本系統重點</span></div>
+                            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col items-center"><i class="fa-solid fa-magnifying-glass-chart text-2xl text-blue-500 mb-2"></i><h4 class="font-bold text-sm">5. 評核與改善</h4></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-accent pl-3">五大任務範疇 (Mission Areas)</h3>
+                        <div class="space-y-3">
+                            <div class="flex items-start gap-4 p-3 hover:bg-slate-50 rounded border-b border-slate-100">
+                                <div class="bg-slate-100 text-slate-600 w-10 h-10 rounded-full flex items-center justify-center shrink-0"><i class="fa-solid fa-shield"></i></div>
+                                <div><h4 class="font-bold text-slate-800">預防 (Prevention)</h4><p class="text-sm text-slate-600">防止、避免或阻止即將發生的威脅或人為恐怖行動。</p></div>
+                            </div>
+                            <div class="flex items-start gap-4 p-3 hover:bg-slate-50 rounded border-b border-slate-100">
+                                <div class="bg-slate-100 text-slate-600 w-10 h-10 rounded-full flex items-center justify-center shrink-0"><i class="fa-solid fa-umbrella"></i></div>
+                                <div><h4 class="font-bold text-slate-800">保護 (Protection)</h4><p class="text-sm text-slate-600">保護民眾生命財產，避免重大威脅或危害發生。</p></div>
+                            </div>
+                            <div class="flex items-start gap-4 p-3 hover:bg-slate-50 rounded border-b border-slate-100">
+                                <div class="bg-slate-100 text-slate-600 w-10 h-10 rounded-full flex items-center justify-center shrink-0"><i class="fa-solid fa-arrow-trend-down"></i></div>
+                                <div><h4 class="font-bold text-slate-800">減災 (Mitigation)</h4><p class="text-sm text-slate-600">透過長期的防護措施與建設，減少緊急事故帶來的衝擊。</p></div>
+                            </div>
+                            <div class="flex items-start gap-4 p-3 hover:bg-blue-50 rounded border-b border-slate-100 bg-blue-50/50">
+                                <div class="bg-primary text-white w-10 h-10 rounded-full flex items-center justify-center shrink-0"><i class="fa-solid fa-truck-medical"></i></div>
+                                <div><h4 class="font-bold text-primary">應變 (Response) <span class="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded ml-2">多數演習核心</span></h4><p class="text-sm text-slate-600">快速因應重大事件，以拯救生命、保護財產，滿足基本需求。</p></div>
+                            </div>
+                            <div class="flex items-start gap-4 p-3 hover:bg-slate-50 rounded">
+                                <div class="bg-slate-100 text-slate-600 w-10 h-10 rounded-full flex items-center justify-center shrink-0"><i class="fa-solid fa-hammer"></i></div>
+                                <div><h4 class="font-bold text-slate-800">復原重建 (Recovery)</h4><p class="text-sm text-slate-600">及時恢復、強化基礎設施，同時考量受災社區社會與環境紋理。</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="type-select" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">演習類型診斷器 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 02 教材</span></h2>
+                    <p class="text-slate-500 mb-6 text-sm">不知道該辦哪種演習？透過下方互動問答，系統將為您推薦最適合的演習類型。</p>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-blue-200 p-6 mb-8" id="diagnosticBox">
+                        <!-- 進度條 -->
+                        <div class="flex items-center gap-2 mb-5">
+                            <span class="text-xs text-slate-500">問題進度：</span>
+                            <div class="flex gap-1" id="diagProgress">
+                                <div class="w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center text-xs font-bold" id="prog-1">1</div>
+                                <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center text-xs font-bold" id="prog-2">2</div>
+                                <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center text-xs font-bold" id="prog-3">3</div>
+                            </div>
+                        </div>
+                        <h3 class="font-bold text-xl text-primary mb-5 text-center" id="diagQuestion">Q1：本次演習是否需要「實際動員」人員、車輛與機具至現場？</h3>
+                        <div class="flex flex-col sm:flex-row justify-center gap-3" id="diagButtons">
+                            <button onclick="diagStep(1, true)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-8 rounded-lg shadow transition-colors">✅ 是，需要實際動員</button>
+                            <button onclick="diagStep(1, false)" class="bg-slate-500 hover:bg-slate-600 text-white font-bold py-3 px-8 rounded-lg shadow transition-colors">📄 否，以討論/紙上為主</button>
+                        </div>
+                        <div id="diagResult" class="hidden mt-6 p-6 rounded-lg border-2 border-dashed text-center">
+                            <div class="text-4xl mb-3" id="resIcon"></div>
+                            <h4 class="font-bold text-2xl text-slate-800 mb-2" id="resTitle">--</h4>
+                            <p class="text-slate-600 mb-2" id="resDesc">--</p>
+                            <p class="text-xs text-slate-500 mb-4 bg-slate-50 p-3 rounded" id="resDetail"></p>
+                            <button onclick="resetDiagnostic()" class="text-sm text-blue-500 hover:text-blue-700 underline"><i class="fa-solid fa-rotate-right"></i> 重新診斷</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                        <div class="bg-slate-50 rounded-xl border border-slate-200 p-5">
+                            <h3 class="font-bold text-lg text-slate-700 mb-3 border-b pb-2"><i class="fa-solid fa-users-viewfinder text-slate-500 mr-2"></i>討論型演習 (Discussion-Based)</h3>
+                            <ul class="space-y-3 text-sm">
+                                <li class="bg-white p-3 rounded border border-slate-100 shadow-sm">
+                                    <span class="font-bold text-primary">研討 (Seminar)：</span>單向簡報，介紹新計畫/政策。
+                                    <p class="text-xs text-slate-500 mt-1">特徵：休閒氣氛、授課為主、最不受時間限制。產出：提出的問題及策進作為。</p>
+                                </li>
+                                <li class="bg-white p-3 rounded border border-slate-100 shadow-sm">
+                                    <span class="font-bold text-primary">工作坊 (Workshop)：</span>雙向互動，產出新計畫/SOP。
+                                    <p class="text-xs text-slate-500 mt-1">常運用分組討論，產出緊急應變計畫、SOP、相互支援協定等書面文件。</p>
+                                </li>
+                                <li class="bg-white p-3 rounded border border-slate-100 shadow-sm">
+                                    <span class="font-bold text-primary">桌上型演練 (TTX)：</span>低壓力環境，針對模擬情境討論應變。
+                                    <p class="text-xs text-slate-500 mt-1">需資深促成者引導，以較慢步調尋求問題解決，不需啟動應變中心。</p>
+                                </li>
+                                <li class="bg-white p-3 rounded border border-slate-100 shadow-sm">
+                                    <span class="font-bold text-primary">遊戲式 (Games)：</span>導入競爭機制或資源限制，探索決策後果。
+                                    <p class="text-xs text-slate-500 mt-1">可能涉及兩個以上團隊，測試策略差異，探索「如果…會怎樣」的決策樹。</p>
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="bg-blue-50 rounded-xl border border-blue-200 p-5">
+                            <h3 class="font-bold text-lg text-blue-800 mb-3 border-b border-blue-200 pb-2"><i class="fa-solid fa-truck-fast text-blue-600 mr-2"></i>操作型演習 (Operations-Based)</h3>
+                            <ul class="space-y-3 text-sm">
+                                <li class="bg-white p-3 rounded border border-blue-100 shadow-sm">
+                                    <span class="font-bold text-blue-700">單項操演 (Drill)：</span>測試單一特定功能（如：消防水線部署）。
+                                    <p class="text-xs text-slate-500 mt-1">不需啟動應變中心，參演單位間不需臨場協調，通常為「現地」作業，有評核需求。</p>
+                                </li>
+                                <li class="bg-white p-3 rounded border border-blue-100 shadow-sm">
+                                    <span class="font-bold text-blue-700">功能演習 (FE)：</span>測試EOC等指揮節點協調，人員不動，訊息動。
+                                    <p class="text-xs text-slate-500 mt-1">必須啟動應變中心，透過即時訊息發布境況，不會有實際資源調度與人員派遣。</p>
+                                </li>
+                                <li class="bg-white p-3 rounded border border-blue-100 shadow-sm border-l-4 border-l-red-500">
+                                    <span class="font-bold text-red-600">全尺度/實兵演習 (FSE)：</span>最高壓力測試，開設指揮所並實際動員裝備救災。
+                                    <p class="text-xs text-slate-500 mt-1">需開設 EOC 及前進指揮所（ICP），執行實際搜救操演，啟動所有通訊裝備。</p>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- 進階演習方式 -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-amber-50 rounded-xl border border-amber-200 p-5">
+                            <h3 class="font-bold text-lg text-amber-800 mb-3 border-b border-amber-200 pb-2"><i class="fa-solid fa-bell-slash text-amber-600 mr-2"></i>半預警 / 無預警演習</h3>
+                            <ul class="space-y-3 text-sm">
+                                <li class="bg-white p-3 rounded border border-amber-100 shadow-sm">
+                                    <span class="font-bold text-amber-700">預警演習：</span>公告確切時間與演習內容，人員裝備提前就位。
+                                </li>
+                                <li class="bg-white p-3 rounded border border-amber-100 shadow-sm">
+                                    <span class="font-bold text-amber-700">半預警演習：</span>公告時段（數小時至一天），境況多版本臨場決定，用以測試通訊與動員能力。
+                                </li>
+                                <li class="bg-white p-3 rounded border border-amber-100 shadow-sm border-l-4 border-l-red-500">
+                                    <span class="font-bold text-red-700">無預警演習：</span>僅公告「在某時間範圍內將辦理演習」（數天至數週），參演單位無法預先規劃待命。測試真實動員反應。
+                                </li>
+                            </ul>
+                            <div class="mt-3 bg-amber-100 p-3 rounded text-xs text-amber-800">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i><strong>注意：</strong>為避免演習妨礙現實救災，絕大多數演習仍須事先通知主管機關。
+                            </div>
+                        </div>
+                        <div class="bg-purple-50 rounded-xl border border-purple-200 p-5">
+                            <h3 class="font-bold text-lg text-purple-800 mb-3 border-b border-purple-200 pb-2"><i class="fa-solid fa-file-circle-xmark text-purple-600 mr-2"></i>無腳本演習（正確認識）</h3>
+                            <div class="bg-white p-3 rounded border border-purple-100 shadow-sm mb-3">
+                                <p class="text-sm text-slate-700"><strong class="text-red-600">❌ 誤解：</strong>「無腳本演習」就是完全不需要準備腳本。</p>
+                            </div>
+                            <div class="bg-white p-3 rounded border border-purple-100 shadow-sm">
+                                <p class="text-sm text-slate-700 mb-2"><strong class="text-emerald-600">✅ 正確：</strong>無腳本演習強調的是<strong>「不洩題」</strong>，而非真的沒有腳本。</p>
+                                <ul class="text-xs text-slate-600 space-y-1 pl-4">
+                                    <li>• 仍需精心設計演習計畫、情境、MSEL</li>
+                                    <li>• 藉由<strong>狀況下達（Inject）</strong>驅動演習，而非口白、報幕或走位</li>
+                                    <li>• 模擬真實世界中參演者如何感知緊急事故（看到、聽到、覺察）</li>
+                                    <li>• 參演者不事先撰寫口白唸稿</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="design" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">演習設計與開發 (規劃會議)</h2>
+                    <p class="text-slate-500 mb-6 text-sm">一場完整的操作型演習，必須經過嚴謹的會議階段來收斂目標與劇本。</p>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 relative timeline-line">
+                        <p class="text-xs text-slate-400 mb-6 flex items-center gap-1"><i class="fa-solid fa-hand-pointer"></i> 點擊各會議可展開議程與產出文件</p>
+
+                        <!-- C&O -->
+                        <div class="relative z-10 flex items-start gap-4 mb-6">
+                            <div class="bg-primary text-white w-12 h-12 rounded-full flex items-center justify-center shrink-0 border-4 border-white shadow-md font-bold">1</div>
+                            <div class="flex-1">
+                                <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 cursor-pointer hover:border-primary transition-colors" onclick="toggleAccordion('pm-co')">
+                                    <div class="flex justify-between items-center">
+                                        <div><span class="text-xs bg-slate-200 px-2 py-0.5 rounded mr-2">初期 — 演習前 12 個月</span><h4 class="font-bold text-slate-800 text-base mt-1">概念與目標會議 (C&amp;O Meeting)</h4></div>
+                                        <i class="fa-solid fa-chevron-down text-slate-400 transition-transform shrink-0"></i>
+                                    </div>
+                                    <p class="text-sm text-slate-600 mt-2">確定演習的基礎，包含威脅/情境類型、演習範疇、參與單位，以及最重要的<strong>核心目標與能力設定</strong>。</p>
+                                </div>
+                                <div id="pm-co" class="hidden bg-white border border-slate-200 border-t-0 rounded-b-lg p-4 text-xs text-slate-600 space-y-3">
+                                    <div><p class="font-bold text-slate-700 mb-1">📋 核心議程：</p><ul class="list-disc ml-4 space-y-1"><li>確認演習威脅類型與假想情境</li><li>決定演習類型（討論型或操作型）</li><li>設定核心能力 (Core Capability) 目標清單</li><li>確認主要參演單位與規劃團隊（EPT）組成</li><li>簽署演習範疇協定 (XPA) 初稿</li></ul></div>
+                                    <div><p class="font-bold text-slate-700 mb-1">📄 產出文件：</p><ul class="list-disc ml-4 space-y-1"><li>概念摘要 (Concept Summary)</li><li>XPA 草稿</li><li>EPT 名單與聯絡資訊</li></ul></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- IPM -->
+                        <div class="relative z-10 flex items-start gap-4 mb-6">
+                            <div class="bg-blue-500 text-white w-12 h-12 rounded-full flex items-center justify-center shrink-0 border-4 border-white shadow-md font-bold">2</div>
+                            <div class="flex-1">
+                                <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 cursor-pointer hover:border-blue-400 transition-colors" onclick="toggleAccordion('pm-ipm')">
+                                    <div class="flex justify-between items-center">
+                                        <div><span class="text-xs bg-slate-200 px-2 py-0.5 rounded mr-2">初期 — 演習前 8–10 個月</span><h4 class="font-bold text-slate-800 text-base mt-1">初步規劃會議 (IPM)</h4></div>
+                                        <i class="fa-solid fa-chevron-down text-slate-400 transition-transform shrink-0"></i>
+                                    </div>
+                                    <p class="text-sm text-slate-600 mt-2">發展演習場景的時間軸雛型，並分配演習規劃團隊 (EPT) 的具體任務與後勤需求評估。</p>
+                                </div>
+                                <div id="pm-ipm" class="hidden bg-white border border-slate-200 border-t-0 rounded-b-lg p-4 text-xs text-slate-600 space-y-3">
+                                    <div><p class="font-bold text-slate-700 mb-1">📋 核心議程：</p><ul class="list-disc ml-4 space-y-1"><li>細化各演習目標的關鍵任務 (Critical Task)</li><li>建立演習場景時間軸雛型</li><li>EPT 分工：誰負責撰寫哪份文件</li><li>確認場地、後勤、預算初步評估</li><li>建立里程碑追蹤表</li></ul></div>
+                                    <div><p class="font-bold text-slate-700 mb-1">📄 產出文件：</p><ul class="list-disc ml-4 space-y-1"><li>演習設計計畫 (ExDes) 草稿</li><li>EPT 任務分配表</li><li>里程碑追蹤矩陣</li></ul></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MPM -->
+                        <div class="relative z-10 flex items-start gap-4 mb-6">
+                            <div class="bg-blue-400 text-white w-12 h-12 rounded-full flex items-center justify-center shrink-0 border-4 border-white shadow-md font-bold">3</div>
+                            <div class="flex-1">
+                                <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 cursor-pointer hover:border-blue-300 transition-colors" onclick="toggleAccordion('pm-mpm')">
+                                    <div class="flex justify-between items-center">
+                                        <div><span class="text-xs bg-slate-200 px-2 py-0.5 rounded mr-2">中期 — 演習前 4–6 個月</span><h4 class="font-bold text-slate-800 text-base mt-1">中期規劃會議 (MPM)</h4></div>
+                                        <i class="fa-solid fa-chevron-down text-slate-400 transition-transform shrink-0"></i>
+                                    </div>
+                                    <p class="text-sm text-slate-600 mt-2">審閱演習文件草案（如演習計畫、場景描述）。操作型演習此階段常包含設施實地探勘。</p>
+                                </div>
+                                <div id="pm-mpm" class="hidden bg-white border border-slate-200 border-t-0 rounded-b-lg p-4 text-xs text-slate-600 space-y-3">
+                                    <div><p class="font-bold text-slate-700 mb-1">📋 核心議程：</p><ul class="list-disc ml-4 space-y-1"><li>審閱演習計畫 (ExPlan) 草稿</li><li>審閱場景說明與情境描述</li><li>操作型演習：進行設施實地探勘 (Site Survey)</li><li>討論安全計畫與緊急應變程序</li><li>確認媒體與觀察員管理計畫</li></ul></div>
+                                    <div><p class="font-bold text-slate-700 mb-1">📄 產出文件：</p><ul class="list-disc ml-4 space-y-1"><li>演習計畫 (ExPlan) 修訂版</li><li>場地評估報告</li><li>安全計畫初稿</li></ul></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MSEL Meeting -->
+                        <div class="relative z-10 flex items-start gap-4 mb-6">
+                            <div class="bg-accent text-white w-12 h-12 rounded-full flex items-center justify-center shrink-0 border-4 border-white shadow-md font-bold"><i class="fa-solid fa-bolt"></i></div>
+                            <div class="flex-1">
+                                <div class="bg-orange-50 p-4 rounded-lg border border-orange-200 cursor-pointer hover:border-accent transition-colors" onclick="toggleAccordion('pm-msel')">
+                                    <div class="flex justify-between items-center">
+                                        <div><span class="text-xs bg-orange-200 text-orange-800 px-2 py-0.5 rounded mr-2">核心 — 演習前 2–3 個月</span><h4 class="font-bold text-orange-800 text-base mt-1">MSEL 腳本擬定會議</h4></div>
+                                        <i class="fa-solid fa-chevron-down text-orange-400 transition-transform shrink-0"></i>
+                                    </div>
+                                    <p class="text-sm text-orange-700 mt-2">將目標轉化為具體的「時間點、事件、下達方式與預期行動」，形成演習的神經中樞檔案。</p>
+                                </div>
+                                <div id="pm-msel" class="hidden bg-orange-50 border border-orange-200 border-t-0 rounded-b-lg p-4 text-xs text-orange-900 space-y-3">
+                                    <div><p class="font-bold text-orange-800 mb-1">📋 核心議程：</p><ul class="list-disc ml-4 space-y-1"><li>逐一撰寫每個 Inject 的完整資訊（對象/時間/傳達方式/預期行動）</li><li>分類 Inject 類型：背景情境型 / 預期行動型 / 偶發應變型</li><li>討論並設定各 Inject 的「替代方案 (Contingency Inject)」</li><li>指定每個 Inject 的控制官負責人</li></ul></div>
+                                    <div><p class="font-bold text-orange-800 mb-1">📄 產出文件：</p><ul class="list-disc ml-4 space-y-1"><li>主要境況清單 (MSEL) 完整版</li><li>控制官/評核官手冊 (C/E Handbook) 草稿</li></ul></div>
+                                    <div class="bg-white border border-orange-200 rounded p-2"><p class="text-orange-700 font-semibold">⚠️ MSEL 屬機密文件，嚴禁發放給參演者！</p></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- FPM -->
+                        <div class="relative z-10 flex items-start gap-4">
+                            <div class="bg-emerald-500 text-white w-12 h-12 rounded-full flex items-center justify-center shrink-0 border-4 border-white shadow-md font-bold">5</div>
+                            <div class="flex-1">
+                                <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 cursor-pointer hover:border-emerald-400 transition-colors" onclick="toggleAccordion('pm-fpm')">
+                                    <div class="flex justify-between items-center">
+                                        <div><span class="text-xs bg-slate-200 px-2 py-0.5 rounded mr-2">後期 — 演習前 4–6 週</span><h4 class="font-bold text-slate-800 text-base mt-1">最終規劃會議 (FPM)</h4></div>
+                                        <i class="fa-solid fa-chevron-down text-slate-400 transition-transform shrink-0"></i>
+                                    </div>
+                                    <p class="text-sm text-slate-600 mt-2">演習前的最後確認。所有文件定稿，確認所有後勤與演員排練到位。</p>
+                                </div>
+                                <div id="pm-fpm" class="hidden bg-white border border-slate-200 border-t-0 rounded-b-lg p-4 text-xs text-slate-600 space-y-3">
+                                    <div><p class="font-bold text-slate-700 mb-1">📋 核心議程：</p><ul class="list-disc ml-4 space-y-1"><li>所有演習文件最終定稿與核准</li><li>演員 (Actors) 排練確認：症狀卡分配與動線演練</li><li>通訊設備測試（無線電頻道、SimCell 建置）</li><li>安全人員與醫療站位置最終確認</li><li>媒體聯絡人與觀察員名單確認</li><li>發布最終定位簡報排程</li></ul></div>
+                                    <div><p class="font-bold text-slate-700 mb-1">📄 產出文件：</p><ul class="list-disc ml-4 space-y-1"><li>所有演習文件定稿版本</li><li>演習當日行程表 (Exercise Day Schedule)</li><li>安全計畫定稿</li></ul></div>
+                                    <div class="bg-emerald-50 border border-emerald-200 rounded p-2"><p class="text-emerald-800 font-semibold">✅ FPM 後原則上不再修改核心文件，僅允許緊急安全相關調整。</p></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="roles" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">控制與評核角色 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 04 教材</span></h2>
+                    <p class="text-slate-500 mb-6 text-sm">每個人都必須清楚自己的定位，並使用正確的溝通方式，才能確保演習的「控制流」與「評核流」順暢運作。</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- 總指揮 -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 border-t-4 border-t-slate-800 flex flex-col">
+                            <div class="flex items-center gap-3 mb-4"><div class="bg-slate-100 text-slate-800 p-3 rounded-lg"><i class="fa-solid fa-chess-king text-xl"></i></div><h3 class="text-xl font-bold">演習召集人 / 總指揮</h3></div>
+                            <ul class="space-y-2 text-sm text-slate-700 flex-1">
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>宣布演習開始 (StartEx) 與結束 (EndEx)。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>確保方向符合高階長官預期的核心目標。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-xmark text-red-500 mt-1"></i> <span class="font-bold text-red-600">不干涉單一狀況細節，放權給控制官。</span></li>
+                            </ul>
+                            <div class="mt-4 bg-slate-50 p-3 rounded border border-slate-200 text-xs text-slate-600">
+                                <strong class="text-slate-800 block mb-1">💡 實務對話範例：</strong>
+                                「我是本次演習總指揮，現在時間 09:00，我宣布『113年ＯＯ地震防災演習』正式開始 (StartEx)！」
+                            </div>
+                        </div>
+
+                        <!-- 安全控制官 -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 border-t-4 border-t-red-600 flex flex-col">
+                            <div class="flex items-center gap-3 mb-4"><div class="bg-red-100 text-red-600 p-3 rounded-lg"><i class="fa-solid fa-hard-hat text-xl"></i></div><h3 class="text-xl font-bold">安全控制官 (Safety)</h3></div>
+                            <ul class="space-y-2 text-sm text-slate-700 flex-1">
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>確保所有人員遵守安全規定與防護。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-triangle-exclamation text-red-600 mt-1 font-bold"></i> <span>遇真實危險有絕對權力暫停演習。</span></li>
+                            </ul>
+                            <div class="mt-4 bg-red-50 p-3 rounded border border-red-200 text-xs text-red-800">
+                                <strong class="block mb-1">🚨 真實緊急狀況 (Real-World Emergency)：</strong>
+                                「暫停！暫停！真實緊急狀況！二樓佈線人員跌倒骨折，醫護組請立刻前往二樓，其餘演習動作原地停止！」
+                            </div>
+                        </div>
+
+                        <!-- 控制官 -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 border-t-4 border-t-secondary flex flex-col">
+                            <div class="flex items-center gap-3 mb-4"><div class="bg-blue-100 text-secondary p-3 rounded-lg"><i class="fa-solid fa-gamepad text-xl"></i></div><h3 class="text-xl font-bold">控制官 (Controller)</h3></div>
+                            <ul class="space-y-2 text-sm text-slate-700 flex-1">
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>按照 MSEL 時間節奏下達狀況 (Injects)。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>解答參演者對情境的「合理」疑問。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-xmark text-red-500 mt-1"></i> <span class="font-bold text-red-600">絕對不替參演者做決定或提示標準答案。</span></li>
+                            </ul>
+                            <div class="mt-4 bg-blue-50 p-3 rounded border border-blue-200 text-xs text-blue-800">
+                                <strong class="block mb-1">💡 引導決策對話 (Spoon-feeding防範)：</strong>
+                                參演者：「報告長官，火勢好像很大，我們要撤退嗎？」<br>
+                                控制官：「<span class="font-bold">請依據您目前的現場觀測與貴單位的SOP，自行決定下一步行動，我不能給你指示。</span>」
+                            </div>
+                        </div>
+
+                        <!-- 評核官 -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 border-t-4 border-t-emerald-500 flex flex-col">
+                            <div class="flex items-center gap-3 mb-4"><div class="bg-emerald-100 text-emerald-600 p-3 rounded-lg"><i class="fa-solid fa-eye text-xl"></i></div><h3 class="text-xl font-bold">評核官 (Evaluator)</h3></div>
+                            <ul class="space-y-2 text-sm text-slate-700 flex-1">
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>保持隱形，觀察實際行動與流程。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-green-500 mt-1"></i> <span>記錄關鍵決策、資源調度與實際耗時。</span></li>
+                                <li class="flex items-start gap-2"><i class="fa-solid fa-xmark text-red-500 mt-1"></i> <span class="font-bold text-red-600">絕不干擾、不參與討論、不阻礙動線。</span></li>
+                            </ul>
+                            <div class="mt-4 bg-emerald-50 p-3 rounded border border-emerald-200 text-xs text-emerald-800">
+                                <strong class="block mb-1">💡 撰寫客觀事實 (非主觀評論)：</strong>
+                                ❌ 爛紀錄：「指揮官反應很慢，通報太遲。」<br>
+                                ✅ 好紀錄：「<span class="font-bold">10:35 發生外洩，10:50 指揮官才收到資訊並下達疏散，決策延遲 15 分鐘。</span>」
+                            </div>
+                        </div>
+
+                        <!-- 模擬站 -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 border-t-4 border-t-purple-500 md:col-span-2">
+                            <div class="flex items-center gap-3 mb-4"><div class="bg-purple-100 text-purple-600 p-3 rounded-lg"><i class="fa-solid fa-network-wired text-xl"></i></div><h3 class="text-xl font-bold">模擬站 (SimCell)</h3></div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div class="bg-slate-50 p-4 rounded border border-slate-100">
+                                    <h4 class="font-semibold text-sm mb-2 text-purple-800"><i class="fa-solid fa-phone-slash mr-1"></i> 被動接聽 (攔截)</h4>
+                                    <p class="text-xs text-slate-600 mb-2">攔截參演者打給外部真實單位的電話，防止演習污染到日常勤務。</p>
+                                    <div class="text-xs border-l-2 border-purple-300 pl-2 text-slate-500 italic">
+                                        參演者：「喂？中央氣象署嗎？我是前進指揮所...」<br>
+                                        SimCell：「演習、演習！這裡是 SimCell 扮演的氣象署，目前風向為東北風，風速每秒 5 公尺，報告完畢。」
+                                    </div>
+                                </div>
+                                <div class="bg-slate-50 p-4 rounded border border-slate-100">
+                                    <h4 class="font-semibold text-sm mb-2 text-purple-800"><i class="fa-solid fa-tower-broadcast mr-1"></i> 主動下達 (干擾)</h4>
+                                    <p class="text-xs text-slate-600 mb-2">依控制官指示，扮演家屬或媒體發送訊息，施加決策壓力。</p>
+                                    <div class="text-xs border-l-2 border-purple-300 pl-2 text-slate-500 italic">
+                                        SimCell：「演習、演習！指揮官你好，我是建國國小校長，我們這裡聞到濃濃的瓦斯味，有很多學生在嘔吐，請問我們該往哪裡疏散？請盡快指示！」
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ICS 架構摺疊區塊 -->
+                    <div class="mt-6 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="bg-slate-700 text-white px-5 py-4 flex justify-between items-center cursor-pointer" onclick="toggleAccordion('ics-block')">
+                            <div class="flex items-center gap-3">
+                                <i class="fa-solid fa-sitemap text-slate-300 text-lg"></i>
+                                <div>
+                                    <h3 class="font-bold text-base">ICS 指揮架構 (Incident Command System)</h3>
+                                    <p class="text-xs text-slate-300 mt-0.5">了解演習角色在真實災害 ICS 架構中的對應位置</p>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-chevron-down text-slate-300 transition-transform shrink-0"></i>
+                        </div>
+                        <div id="ics-block" class="hidden p-5">
+                            <p class="text-xs text-slate-500 mb-4">ICS 是美國 NIMS 的標準現場指揮架構，也是 HSEEP 演習驗證的核心能力基礎。演習中的「參演者」應依照 ICS 架構履行各自職能。</p>
+                            <div class="space-y-3">
+                                <!-- 指揮官 -->
+                                <div class="border border-slate-200 rounded-lg overflow-hidden">
+                                    <div class="bg-slate-800 text-white px-4 py-2.5 flex items-center gap-3">
+                                        <i class="fa-solid fa-star text-yellow-400"></i>
+                                        <span class="font-bold">事件指揮官 (Incident Commander, IC)</span>
+                                        <span class="ml-auto text-xs bg-slate-600 px-2 py-0.5 rounded">最高指揮</span>
+                                    </div>
+                                    <div class="p-3 text-xs text-slate-600 bg-slate-50">
+                                        <ul class="space-y-1 list-disc ml-4">
+                                            <li>負責整體事件目標設定與行動優先順序</li>
+                                            <li>唯一對外發言的指揮角色（除非設置新聞官）</li>
+                                            <li>小規模事件可兼任全部幕僚職能</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <!-- 指揮幕僚 -->
+                                <div class="border border-slate-200 rounded-lg overflow-hidden">
+                                    <div class="bg-indigo-700 text-white px-4 py-2.5 flex items-center gap-3">
+                                        <i class="fa-solid fa-users text-indigo-200"></i>
+                                        <span class="font-bold">指揮幕僚 (Command Staff)</span>
+                                        <span class="ml-auto text-xs bg-indigo-500 px-2 py-0.5 rounded">直屬 IC</span>
+                                    </div>
+                                    <div class="p-3 text-xs text-slate-600 bg-indigo-50">
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <div class="text-center p-2 bg-white rounded border border-indigo-100"><p class="font-bold text-indigo-800">新聞官 (PIO)</p><p class="text-xs text-slate-500 mt-1">媒體聯絡人，統一對外發布訊息</p></div>
+                                            <div class="text-center p-2 bg-white rounded border border-indigo-100"><p class="font-bold text-indigo-800">安全官 (SO)</p><p class="text-xs text-slate-500 mt-1">監控安全條件，有權暫停危險作業</p></div>
+                                            <div class="text-center p-2 bg-white rounded border border-indigo-100"><p class="font-bold text-indigo-800">聯絡官 (LNO)</p><p class="text-xs text-slate-500 mt-1">協調跨機構代表之主要聯繫窗口</p></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- 一般幕僚 -->
+                                <div class="border border-slate-200 rounded-lg overflow-hidden">
+                                    <div class="bg-blue-700 text-white px-4 py-2.5 flex items-center gap-3">
+                                        <i class="fa-solid fa-table-cells text-blue-200"></i>
+                                        <span class="font-bold">一般幕僚 (General Staff) — 四大組</span>
+                                    </div>
+                                    <div class="p-3 bg-blue-50">
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div class="p-3 bg-white rounded border border-blue-100">
+                                                <div class="flex items-center gap-2 mb-2"><i class="fa-solid fa-person-running text-red-500"></i><span class="font-bold text-sm text-slate-800">作業組 (Operations Section)</span></div>
+                                                <p class="text-xs text-slate-600">執行所有直接救災與應變作業的指揮核心。協調消防、搜救、醫療等戰術作業組。</p>
+                                            </div>
+                                            <div class="p-3 bg-white rounded border border-blue-100">
+                                                <div class="flex items-center gap-2 mb-2"><i class="fa-solid fa-map text-blue-500"></i><span class="font-bold text-sm text-slate-800">規劃組 (Planning Section)</span></div>
+                                                <p class="text-xs text-slate-600">蒐集、評估情資，制定行動計畫 (IAP)，追蹤資源狀態，負責文件與彙報。</p>
+                                            </div>
+                                            <div class="p-3 bg-white rounded border border-blue-100">
+                                                <div class="flex items-center gap-2 mb-2"><i class="fa-solid fa-truck text-emerald-500"></i><span class="font-bold text-sm text-slate-800">後勤組 (Logistics Section)</span></div>
+                                                <p class="text-xs text-slate-600">提供所有支援服務：設施、通訊、交通、醫療支援、食物補給等後勤保障。</p>
+                                            </div>
+                                            <div class="p-3 bg-white rounded border border-blue-100">
+                                                <div class="flex items-center gap-2 mb-2"><i class="fa-solid fa-coins text-amber-500"></i><span class="font-bold text-sm text-slate-800">財務行政組 (Finance/Admin Section)</span></div>
+                                                <p class="text-xs text-slate-600">追蹤支出費用、採購、合約管理，以及確保事件中的人事記錄完整性。</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-4 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-start gap-2">
+                                <i class="fa-solid fa-circle-info text-primary mt-0.5"></i>
+                                <span>ICS 採用<strong>模組化、可擴充</strong>設計：小型事件只需 IC；大型事件可完整展開四大組。演習規模應決定激活哪些職能段落，避免過度複雜化。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="briefings" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">定位簡報 (Briefings) 檢核表 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 04 教材</span></h2>
+                    <p class="text-slate-500 mb-4 text-sm">為了防止「腳本外流」與確保安全，演習開始前，控制官必須針對不同對象進行「分眾簡報」。點擊項目進行勾選。</p>
+
+                    <!-- 進度計數器 -->
+                    <div class="flex items-center justify-between bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3 mb-5">
+                        <div class="flex items-center gap-3 flex-1">
+                            <i class="fa-solid fa-list-check text-primary text-lg"></i>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-sm font-semibold text-slate-700">簡報項目進度</span>
+                                    <span id="briefing-counter" class="text-sm font-bold text-primary">已完成 0 / 11 項</span>
+                                </div>
+                                <div class="w-full bg-slate-200 rounded-full h-2">
+                                    <div id="briefing-progress-bar" class="bg-primary h-2 rounded-full transition-all duration-300" style="width:0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="resetBriefingChecks()" class="ml-4 flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-500 border border-slate-200 hover:border-red-300 rounded-lg px-3 py-1.5 transition-colors">
+                            <i class="fa-solid fa-rotate-left"></i> 清除所有勾選
+                        </button>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- VIPs -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="bg-fuchsia-50 border-b border-fuchsia-100 px-4 py-3 flex justify-between cursor-pointer" onclick="toggleAccordion('acc-vips')">
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-user-tie text-fuchsia-600 text-lg w-6 text-center"></i><h3 class="font-bold text-slate-800">長官 / 貴賓 簡報</h3></div><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+                            </div>
+                            <div id="acc-vips" class="p-4 space-y-2">
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-medium block">說明核心目標與重點測試項目</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-slate-200">🗣️ 「市長您好，今天演習不會有完美的噴水秀，我們的重點是測試跨局處的『通訊協調』能力。」</div>
+                                    </div>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-medium block">引導至專屬視察動線，避免影響第一線作業</span>
+                                    </div>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm font-bold text-fuchsia-700 block">強調「無責備環境 (No-Fault Environment)」</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-fuchsia-200">🗣️ 「報告長官，今天演習一定會發生混亂或錯誤，請長官多觀察『機制的漏洞』，且絕對不要在演習中當場責罵人員，我們會在事後檢討會(Hotwash)中一併釐清。」</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Actors -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="bg-red-50 border-b border-red-100 px-4 py-3 flex justify-between cursor-pointer" onclick="toggleAccordion('acc-actors')">
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-masks-theater text-red-500 text-lg w-6 text-center"></i><h3 class="font-bold text-slate-800">演員 (Actors) 簡報</h3></div><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+                            </div>
+                            <div id="acc-actors" class="p-4 space-y-2 hidden">
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <span class="text-sm text-slate-700 font-medium">說明整體場地安全規範，嚴禁進入危險紅區</span>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-medium block">發放並解說「症狀卡 (Symptomology Cards)」</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-slate-200">🗣️ 「各位臨演，如果您拿到的卡片寫著『開放性骨折』，請盡量大聲哀嚎，直到救護人員幫你上夾板固定後才能停止，請盡量逼真以增加現場壓力！」</div>
+                                    </div>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-bold text-red-600 block">確認「真實緊急狀況」的安全暗語</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-red-200">🗣️ 「如果您真的身體不舒服或中暑，請高舉雙手交叉比 X，並大喊『真實緊急狀況 (Real-World Emergency)』，我們會立刻暫停演習為您治療。」</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Players -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="bg-blue-50 border-b border-blue-100 px-4 py-3 flex justify-between cursor-pointer" onclick="toggleAccordion('acc-players')">
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-helmet-safety text-blue-500 text-lg w-6 text-center"></i><h3 class="font-bold text-slate-800">參演者 (集結區) 簡報</h3></div><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+                            </div>
+                            <div id="acc-players" class="p-4 space-y-2 hidden">
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-bold text-red-600 block">絕對不公開 MSEL (主要境況清單)</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-blue-200">🗣️ 「各位參演同仁，今天不會發劇本給你們。請依據你們平時的訓練與單位的 SOP，見招拆招，解決我們(控制官)丟給你們的難題。」</div>
+                                    </div>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-medium block">嚴格規範通訊規則與 SimCell 聯絡方式</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-blue-200">🗣️ 「所有無線電呼叫，起頭與結尾必須加上『演習、演習、演習』。若需聯繫外部單位（如台電、自來水公司），請不要打真的電話，請撥打白板上這支 SimCell 模擬站專線：09XX-XXX-XXX。」</div>
+                                    </div>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <span class="text-sm text-slate-700 font-medium">重申演習目的與後勤支援位置（如洗手間、醫療站、茶水區）</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Observers & Media -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="bg-amber-50 border-b border-amber-100 px-4 py-3 flex justify-between cursor-pointer" onclick="toggleAccordion('acc-observers')">
+                                <div class="flex items-center gap-2"><i class="fa-solid fa-camera text-amber-500 text-lg w-6 text-center"></i><h3 class="font-bold text-slate-800">觀察員 / 媒體 簡報</h3></div><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i>
+                            </div>
+                            <div id="acc-observers" class="p-4 space-y-2 hidden">
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <span class="text-sm text-slate-700 font-medium">發放媒體手冊與演習基本背景資料（不包含機敏的情境細節）</span>
+                                </label>
+                                <label class="flex items-start gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer" onclick="toggleCheck(this)">
+                                    <input type="checkbox" class="mt-1 w-4 h-4 text-primary">
+                                    <div>
+                                        <span class="text-sm text-slate-700 font-bold text-amber-600 block">劃定界線並嚴格禁止干擾參演者</span>
+                                        <div class="text-xs text-slate-500 mt-1 pl-1 border-l-2 border-amber-200">🗣️ 「各位媒體朋友，請在黃線外的『觀察區』進行拍攝，且<span class="font-bold">絕對禁止開啟閃光燈</span>。演習進行中，嚴禁上前訪問參演者『你現在在做什麼』，以免干擾救災決策。」</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="msel" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">MSEL 狀況下達與糾錯 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 07 教材</span></h2>
+                    <p class="text-slate-500 mb-6 text-sm">撰寫不良的狀況下達 (Inject) 會導致參演者不知所措、或是剝奪了參演者決策的機會。請挑戰下方的三大雷區糾錯測驗！</p>
+                    
+                    <div class="space-y-6 mb-8">
+                        
+                        <div class="bg-indigo-50 rounded-xl border border-indigo-200 p-6 shadow-sm">
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded">雷區 1</span>
+                                <h3 class="font-bold text-lg text-indigo-900">資訊缺漏的無效干擾</h3>
+                            </div>
+                            <div class="bg-white p-4 rounded-lg border border-red-200 text-red-800 font-semibold mb-4 shadow-inner">
+                                ❌ 腳本描述：「10:30，發生強烈餘震，國小受損。」
+                            </div>
+                            <p class="font-bold text-slate-800 mb-3 text-sm">請問這個 Inject 最主要缺少了哪項「關鍵要素」？</p>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-2">
+                                <button onclick="checkInjectError(1, 'A')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">A. 缺少事件時間</button>
+                                <button onclick="checkInjectError(1, 'B')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">B. 缺少目標對象與預期行動</button>
+                                <button onclick="checkInjectError(1, 'C')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">C. 缺少情境背景</button>
+                            </div>
+                            <div id="injectFeedback_1" class="hidden p-4 rounded-lg text-sm bg-white border mt-3"></div>
+                        </div>
+
+                        <div class="bg-indigo-50 rounded-xl border border-indigo-200 p-6 shadow-sm">
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded">雷區 2</span>
+                                <h3 class="font-bold text-lg text-indigo-900">無法被量測的「空泛指令」</h3>
+                            </div>
+                            <div class="bg-white p-4 rounded-lg border border-red-200 text-red-800 font-semibold mb-4 shadow-inner">
+                                ❌ 腳本描述：「10:45，由模擬家屬向指揮官抗議。預期行動：要求指揮官立刻給個交代。」
+                            </div>
+                            <p class="font-bold text-slate-800 mb-3 text-sm">這段腳本有對象也有動作，但為什麼它是一個「不良」的 MSEL 設計？</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-2">
+                                <button onclick="checkInjectError(2, 'A')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">A. 抗議情節太不真實，現實中家屬不會找指揮官。</button>
+                                <button onclick="checkInjectError(2, 'B')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">B. 「給個交代」太過籠統，評核官無法客觀打分數，應改為具體應變作為。</button>
+                            </div>
+                            <div id="injectFeedback_2" class="hidden p-4 rounded-lg text-sm bg-white border mt-3"></div>
+                        </div>
+
+                        <div class="bg-indigo-50 rounded-xl border border-indigo-200 p-6 shadow-sm">
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded">雷區 3</span>
+                                <h3 class="font-bold text-lg text-indigo-900">越俎代庖 (Spoon-feeding) 剝奪決策權</h3>
+                            </div>
+                            <div class="bg-white p-4 rounded-lg border border-red-200 text-red-800 font-semibold mb-4 shadow-inner">
+                                ❌ 腳本描述：「接獲化骨水外洩通報。請控制官提示指揮官：立刻派兩輛化學車前往東側廠門，並要求人員穿著A級防護衣。」
+                            </div>
+                            <p class="font-bold text-slate-800 mb-3 text-sm">身為演習規劃者，這段 Inject 犯了什麼致命錯誤？</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-2">
+                                <button onclick="checkInjectError(3, 'A')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">A. 直接把解決方案「餵」給參演者，失去了驗證決策能力的意義。</button>
+                                <button onclick="checkInjectError(3, 'B')" class="bg-white border border-slate-300 hover:bg-indigo-100 text-slate-700 py-2 px-4 rounded text-sm transition-colors text-left">B. 化學車的數量應該由消防局長決定，不能由控制官干涉。</button>
+                            </div>
+                            <div id="injectFeedback_3" class="hidden p-4 rounded-lg text-sm bg-white border mt-3"></div>
+                        </div>
+
+                    </div>
+
+                    <!-- 即時狀況類型說明 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-secondary pl-3">即時狀況 (Inject) 的三大類型</h3>
+                        <p class="text-sm text-slate-600 mb-4">並非所有 Inject 的目的都相同。控制官必須清楚區分，才能在演習過程中靈活調度：</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <h4 class="font-bold text-blue-800 mb-2 flex items-center gap-2"><i class="fa-solid fa-book-open text-blue-600"></i>情境型 Inject</h4>
+                                <p class="text-xs text-slate-700 font-semibold mb-1">Contextual Injects</p>
+                                <p class="text-xs text-slate-600">為演習提供<strong>上下文脈絡與方向</strong>的基本即時狀況。讓參演者了解情境背景，使演習故事情節得以推展。</p>
+                                <div class="mt-2 text-xs bg-white border border-blue-100 rounded p-2 text-blue-700 italic">
+                                    例：「氣象局發布海上颱風警報，預計明日登陸。」
+                                </div>
+                            </div>
+                            <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                                <h4 class="font-bold text-red-800 mb-2 flex items-center gap-2"><i class="fa-solid fa-life-ring text-red-600"></i>緊急型 Inject</h4>
+                                <p class="text-xs text-slate-700 font-semibold mb-1">Contingency Injects</p>
+                                <p class="text-xs text-slate-600">當參演者<strong>未如預期採取行動</strong>時，控制官額外補充的即時狀況，提供達成目標的附加機會，防止演習走偏。</p>
+                                <div class="mt-2 text-xs bg-white border border-red-100 rounded p-2 text-red-700 italic">
+                                    例：參演者未主動啟動避難，控制官補充下達「居民持續湧入消防隊詢問」。
+                                </div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
+                                <h4 class="font-bold text-emerald-800 mb-2 flex items-center gap-2"><i class="fa-solid fa-list-check text-emerald-600"></i>預期行動事件</h4>
+                                <p class="text-xs text-slate-700 font-semibold mb-1">Expected Action Events</p>
+                                <p class="text-xs text-slate-600">表示在演習期間<strong>預期參演者應主動執行</strong>的操作。不需外部觸發，用以測試參演者是否自發採取正確行動。</p>
+                                <div class="mt-2 text-xs bg-white border border-emerald-100 rounded p-2 text-emerald-700 italic">
+                                    例：指揮官應在 10 分鐘內主動發出災情通報至上級。
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4 bg-slate-50 rounded-lg border border-slate-200 p-4">
+                            <h4 class="font-bold text-sm text-slate-800 mb-2">其他常用 Inject 形式</h4>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">現場報告 / 狀況報告</span>
+                                <span class="bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">媒體報導</span>
+                                <span class="bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">協調聯繫</span>
+                                <span class="bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">社群媒體貼文</span>
+                                <span class="bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">白噪音 (White Noise)</span>
+                                <span class="bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">作業期間簡報</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-end mb-4 border-b pb-2">
+                        <h3 class="font-bold text-lg text-slate-800">標準 MSEL 演練劇本</h3>
+                        <span class="bg-red-100 text-red-800 text-xs font-bold px-3 py-1.5 rounded border border-red-200"><i class="fa-solid fa-house-crack mr-1"></i> 複合式震災</span>
+                    </div>
+                    
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <div class="relative border-l-2 border-blue-200 ml-3 pl-6 space-y-8">
+                            <div class="relative">
+                                <div class="absolute -left-[35px] bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center border-4 border-white shadow text-sm font-bold">1</div>
+                                <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                                    <div class="flex justify-between items-start mb-2"><span class="font-bold text-slate-800 text-lg">事件 1：強烈餘震與建物傾斜</span><span class="text-xs bg-slate-200 px-2 py-1 rounded font-mono">10:15</span></div>
+                                    <button onclick="openInject('event1')" class="bg-primary hover:bg-blue-800 text-white text-sm px-4 py-2 rounded shadow transition-colors"><i class="fa-solid fa-envelope-open-text mr-1"></i> 檢視任務卡</button>
+                                </div>
+                            </div>
+                            <div class="relative">
+                                <div class="absolute -left-[35px] bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center border-4 border-white shadow text-sm font-bold">2</div>
+                                <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                                    <div class="flex justify-between items-start mb-2"><span class="font-bold text-slate-800 text-lg">事件 2：媒體突擊與水庫假訊息</span><span class="text-xs bg-slate-200 px-2 py-1 rounded font-mono">10:35</span></div>
+                                    <button onclick="openInject('event2')" class="bg-primary hover:bg-blue-800 text-white text-sm px-4 py-2 rounded shadow transition-colors"><i class="fa-solid fa-envelope-open-text mr-1"></i> 檢視任務卡</button>
+                                </div>
+                            </div>
+                            <div class="relative">
+                                <div class="absolute -left-[35px] bg-slate-400 text-white w-6 h-6 rounded-full flex items-center justify-center border-4 border-white shadow"><i class="fa-solid fa-flag-checkered"></i></div>
+                                <div class="bg-white border border-dashed border-slate-300 rounded-lg p-4 opacity-70">
+                                    <span class="font-bold text-slate-600 text-lg">演習結束 (EndEx)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="dynamicInjectModal" class="hidden fixed inset-0 bg-slate-900 bg-opacity-60 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+                        <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]">
+                            <div class="bg-primary text-white px-5 py-4 flex justify-between items-center">
+                                <h3 class="font-bold text-lg"><i class="fa-solid fa-clipboard-check text-blue-200 mr-2"></i><span id="modalTitle"></span></h3>
+                                <button onclick="closeInject()" class="text-blue-200 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+                            </div>
+                            <div class="p-6 overflow-y-auto">
+                                <table class="w-full text-sm text-left border-collapse">
+                                    <tbody>
+                                        <tr class="border-b"><th class="py-3 w-28 text-slate-500 font-medium align-top">目標對象</th><td class="py-3 font-bold text-slate-800" id="modalTarget"></td></tr>
+                                        <tr class="border-b"><th class="py-3 text-slate-500 font-medium align-top">傳遞方式</th><td class="py-3 text-slate-700" id="modalMethod"></td></tr>
+                                        <tr class="border-b"><th class="py-3 text-slate-500 font-medium align-top">事件描述</th><td class="py-3 text-slate-700 italic bg-slate-50 p-3 rounded" id="modalDesc"></td></tr>
+                                        <tr><th class="py-3 text-slate-500 font-medium align-top">預期行動</th><td class="py-3"><ul class="list-disc pl-5 space-y-1 text-green-700 font-semibold" id="modalAction"></ul></td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="bg-slate-100 px-5 py-3 text-right">
+                                <button onclick="closeInject()" class="bg-slate-300 hover:bg-slate-400 text-slate-800 px-5 py-2 rounded text-sm font-medium">關閉</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="eeg" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">評核紀錄 (EEG) 練習</h2>
+                    <p class="text-slate-500 mb-6 text-sm">評核官是演習的鷹眼，必須記錄「客觀事實」而非「主觀意見」。</p>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <div class="flex items-center gap-2 mb-3"><span class="bg-primary text-white text-xs font-bold px-2 py-1 rounded">狀況一</span><h3 class="font-bold text-lg text-slate-800">撰寫有用的觀察紀錄</h3></div>
+                        <p class="text-slate-700 mb-4 text-sm bg-slate-50 p-4 rounded border border-slate-200 shadow-inner">
+                            10:30 指揮官收到餘震消息，慌張不知所措。幕僚花 15 分鐘找紙本計畫，10:45 才下令調度車輛。
+                        </p>
+                        <p class="font-bold text-slate-800 mb-3 text-sm">請選擇最適當的評核紀錄：</p>
+                        <div class="space-y-3">
+                            <label class="block p-4 border border-slate-200 rounded-lg cursor-pointer hover:bg-blue-50 group" onclick="checkAnswer(1, 'A')">
+                                <div class="flex items-start gap-3"><input type="radio" name="q1" class="mt-1 text-primary">
+                                <div><span class="font-semibold text-slate-800 block">選項 A</span><span class="text-sm text-slate-600">指揮官應變極差，幕僚不專業拖了15分鐘，建議汰換人員。</span></div></div>
+                            </label>
+                            <label class="block p-4 border border-slate-200 rounded-lg cursor-pointer hover:bg-blue-50 group" onclick="checkAnswer(1, 'B')">
+                                <div class="flex items-start gap-3"><input type="radio" name="q1" class="mt-1 text-primary">
+                                <div><span class="font-semibold text-slate-800 block">選項 B</span><span class="text-sm text-slate-600">10:30 獲報威脅。團隊翻查紙本 SOP 耗時 15 分鐘。10:45 始下達指令。建議導入電子化 SOP 系統。</span></div></div>
+                            </label>
+                        </div>
+                        <div id="feedback_1" class="mt-4 hidden p-4 rounded-lg text-sm border"></div>
+                    </div>
+
+                    <!-- 狀況二 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <div class="flex items-center gap-2 mb-3"><span class="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded">狀況二</span><h3 class="font-bold text-lg text-slate-800">通訊失效情境的評核紀錄</h3></div>
+                        <p class="text-slate-700 mb-4 text-sm bg-slate-50 p-4 rounded border border-slate-200 shadow-inner">
+                            EOC 指揮官自 13:45 起嘗試透過無線電 Ch.1 呼叫現場指揮官共 3 次，均無回應。14:15，現場指揮官未通報 EOC，逕行宣布疏散 150 名居民，疏散於 14:20 完成。EOC 全程不知情。
+                        </p>
+                        <p class="font-bold text-slate-800 mb-3 text-sm">請選擇最適當的評核紀錄：</p>
+                        <div class="space-y-3">
+                            <label class="block p-4 border border-slate-200 rounded-lg cursor-pointer hover:bg-blue-50" onclick="checkAnswer(2, 'A')">
+                                <div class="flex items-start gap-3"><input type="radio" name="q2" class="mt-1 text-primary">
+                                <div><span class="font-semibold text-slate-800 block">選項 A</span><span class="text-sm text-slate-600">無線電通訊一片混亂，現場指揮官擅自行動，完全不把 EOC 放在眼裡，紀律需要加強。</span></div></div>
+                            </label>
+                            <label class="block p-4 border border-slate-200 rounded-lg cursor-pointer hover:bg-blue-50" onclick="checkAnswer(2, 'B')">
+                                <div class="flex items-start gap-3"><input type="radio" name="q2" class="mt-1 text-primary">
+                                <div><span class="font-semibold text-slate-800 block">選項 B</span><span class="text-sm text-slate-600">13:45–14:10 EOC 指揮官呼叫現場指揮官（Ch.1）3 次，均無應答。14:15 現場指揮官在未通報 EOC 情況下宣布疏散 150 名居民，14:20 完成。建議：檢視頻道分配 SOP 及 EOC 逐級通報機制。</span></div></div>
+                            </label>
+                        </div>
+                        <div id="feedback_2" class="mt-4 hidden p-4 rounded-lg text-sm border"></div>
+                    </div>
+
+                    <!-- 狀況三 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <div class="flex items-center gap-2 mb-3"><span class="bg-emerald-600 text-white text-xs font-bold px-2 py-1 rounded">狀況三</span><h3 class="font-bold text-lg text-slate-800">跨部門協調失效的評核紀錄</h3></div>
+                        <p class="text-slate-700 mb-4 text-sm bg-slate-50 p-4 rounded border border-slate-200 shadow-inner">
+                            09:55 醫療組以口頭方式向後勤組請求 2 輛車輛支援，因無標準請求表單，後勤組人員不確定誰該負責派車。直到 10:25，後勤組長主動決定派車，延誤 30 分鐘。演習目標之一即為測試跨單位資源調度機制。
+                        </p>
+                        <p class="font-bold text-slate-800 mb-3 text-sm">請選擇最適當的評核紀錄：</p>
+                        <div class="space-y-3">
+                            <label class="block p-4 border border-slate-200 rounded-lg cursor-pointer hover:bg-blue-50" onclick="checkAnswer(3, 'A')">
+                                <div class="flex items-start gap-3"><input type="radio" name="q3" class="mt-1 text-primary">
+                                <div><span class="font-semibold text-slate-800 block">選項 A</span><span class="text-sm text-slate-600">後勤組反應慢，醫療組溝通能力不足，雙方均表現不佳，需要加強訓練。</span></div></div>
+                            </label>
+                            <label class="block p-4 border border-slate-200 rounded-lg cursor-pointer hover:bg-blue-50" onclick="checkAnswer(3, 'B')">
+                                <div class="flex items-start gap-3"><input type="radio" name="q3" class="mt-1 text-primary">
+                                <div><span class="font-semibold text-slate-800 block">選項 B</span><span class="text-sm text-slate-600">09:55 醫療組口頭提出車輛支援請求（2 輛）；因無標準資源申請表單，後勤組歸責不清。10:25 後勤組長自行裁量派車，延誤 30 分鐘。建議：制定跨單位資源申請 SOP 並納入下次演習測試。</span></div></div>
+                            </label>
+                        </div>
+                        <div id="feedback_3" class="mt-4 hidden p-4 rounded-lg text-sm border"></div>
+                    </div>
+                </div>
+
+                <div id="aar-ip" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">演習總結與精進規劃 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 06 教材</span></h2>
+                    <p class="text-slate-500 mb-6 text-sm">演習結束不是發便當，而是找出體質問題開立處方箋。</p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm text-center">
+                            <i class="fa-solid fa-comments text-3xl text-secondary mb-3"></i>
+                            <h4 class="font-bold text-slate-800 mb-2">1. Hotwash</h4>
+                            <p class="text-xs text-slate-500">演習剛結束，趁記憶猶新於現場進行非正式交流，讓參演者說出優點與卡關之處。</p>
+                        </div>
+                        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm text-center">
+                            <i class="fa-solid fa-users-gear text-3xl text-primary mb-3"></i>
+                            <h4 class="font-bold text-slate-800 mb-2">2. Debriefing</h4>
+                            <p class="text-xs text-slate-500">控制與評核官內部會議，彙整 EEG 觀察紀錄，形成分析基礎。</p>
+                        </div>
+                        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm text-center border-b-4 border-b-accent">
+                            <i class="fa-solid fa-file-contract text-3xl text-accent mb-3"></i>
+                            <h4 class="font-bold text-slate-800 mb-2">3. AAR / IP</h4>
+                            <p class="text-xs text-slate-500">將經驗學習轉換為具體可追蹤的「精進計畫 (Improvement Plan)」。</p>
+                        </div>
+                    </div>
+
+                    <!-- AAR 正式六大格式架構 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-1 border-l-4 border-primary pl-3">正式 AAR 六大格式架構 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 06 教材</span></h3>
+                        <p class="text-sm text-slate-500 mb-5">HSEEP 標準 AAR 報告由六個部分組成，確保演習發現能被完整記錄並轉化為精進計畫。</p>
+                        <div class="space-y-3">
+                            <div class="flex items-start gap-4 p-4 bg-blue-50 rounded-lg border border-blue-100 cursor-pointer hover:bg-blue-100 transition-colors" onclick="toggleAccordion('aar-s1')">
+                                <div class="bg-primary text-white w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">1</div>
+                                <div class="flex-1">
+                                    <div class="flex justify-between items-center"><h4 class="font-bold text-slate-800">執行摘要 (Executive Summary)</h4><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i></div>
+                                    <div id="aar-s1" class="hidden mt-3 text-xs text-slate-600 space-y-1 border-t border-blue-200 pt-3">
+                                        <p>提供給長官與決策者快速掌握全局，通常 1–2 頁。</p>
+                                        <ul class="list-disc ml-4 space-y-1">
+                                            <li>演習名稱、日期、地點、主辦單位</li>
+                                            <li>參演人數與單位</li>
+                                            <li>主要優點摘要（2–3 項）</li>
+                                            <li>主要待改善事項摘要（2–3 項）</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors" onclick="toggleAccordion('aar-s2')">
+                                <div class="bg-slate-500 text-white w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">2</div>
+                                <div class="flex-1">
+                                    <div class="flex justify-between items-center"><h4 class="font-bold text-slate-800">演習概述 (Exercise Overview)</h4><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i></div>
+                                    <div id="aar-s2" class="hidden mt-3 text-xs text-slate-600 space-y-1 border-t border-slate-300 pt-3">
+                                        <p>客觀描述演習的基本情況，不含評核意見。</p>
+                                        <ul class="list-disc ml-4 space-y-1">
+                                            <li>演習類型（討論型/操作型）與規模</li>
+                                            <li>演習情境（假想事件說明）</li>
+                                            <li>參與單位清單與各單位角色</li>
+                                            <li>演習時間軸（開始/結束/重要節點）</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-indigo-50 rounded-lg border border-indigo-100 cursor-pointer hover:bg-indigo-100 transition-colors" onclick="toggleAccordion('aar-s3')">
+                                <div class="bg-indigo-600 text-white w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">3</div>
+                                <div class="flex-1">
+                                    <div class="flex justify-between items-center"><h4 class="font-bold text-slate-800">演習目標 (Exercise Objectives)</h4><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i></div>
+                                    <div id="aar-s3" class="hidden mt-3 text-xs text-slate-600 space-y-1 border-t border-indigo-200 pt-3">
+                                        <p>列出本次演習設定的所有核心能力目標，及其整體績效評等。</p>
+                                        <ul class="list-disc ml-4 space-y-1">
+                                            <li>對應的核心能力 (Core Capability) 名稱</li>
+                                            <li>各目標的 P/S/M/U 整體評等</li>
+                                            <li>評等依據摘要說明</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-amber-50 rounded-lg border border-amber-100 cursor-pointer hover:bg-amber-100 transition-colors" onclick="toggleAccordion('aar-s4')">
+                                <div class="bg-accent text-white w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">4</div>
+                                <div class="flex-1">
+                                    <div class="flex justify-between items-center"><h4 class="font-bold text-slate-800">事件概要 (Scenario Summary)</h4><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i></div>
+                                    <div id="aar-s4" class="hidden mt-3 text-xs text-slate-600 space-y-1 border-t border-amber-200 pt-3">
+                                        <p>記錄演習中各主要境況下達 (Inject) 的時序，形成完整的「演習劇情紀錄」。</p>
+                                        <ul class="list-disc ml-4 space-y-1">
+                                            <li>關鍵 Inject 時間點與內容摘要</li>
+                                            <li>參演者的主要回應行動</li>
+                                            <li>實際演習流程與預定 MSEL 之差異</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-emerald-50 rounded-lg border border-emerald-100 cursor-pointer hover:bg-emerald-100 transition-colors" onclick="toggleAccordion('aar-s5')">
+                                <div class="bg-emerald-600 text-white w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">5</div>
+                                <div class="flex-1">
+                                    <div class="flex justify-between items-center"><h4 class="font-bold text-slate-800">任務分析 (Mission Analysis) — 核心章節</h4><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i></div>
+                                    <div id="aar-s5" class="hidden mt-3 text-xs text-slate-600 space-y-1 border-t border-emerald-200 pt-3">
+                                        <p class="text-emerald-800 font-semibold">AAR 的核心，依每一演習目標分述優缺點與根本原因。</p>
+                                        <ul class="list-disc ml-4 space-y-1">
+                                            <li><strong>優點 (Strengths)：</strong>觀察到的有效做法，含客觀事實依據</li>
+                                            <li><strong>待改善事項 (Areas for Improvement, AFI)：</strong>觀察到的不足，含根本原因分析（人員/程序/裝備/設施）</li>
+                                            <li>每項 AFI 直接對應精進計畫 (IP) 中的改善行動</li>
+                                        </ul>
+                                        <div class="bg-white border border-emerald-200 rounded p-2 mt-2">
+                                            <p class="font-bold text-emerald-700 mb-1">根本原因四分類（HSEEP 標準）：</p>
+                                            <p>📋 <strong>計畫/程序</strong>｜👤 <strong>組織/領導</strong>｜🏋️ <strong>訓練/教育</strong>｜⚙️ <strong>裝備/資源</strong></p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-rose-50 rounded-lg border border-rose-100 cursor-pointer hover:bg-rose-100 transition-colors" onclick="toggleAccordion('aar-s6')">
+                                <div class="bg-rose-600 text-white w-9 h-9 rounded-full flex items-center justify-center shrink-0 font-bold text-sm">6</div>
+                                <div class="flex-1">
+                                    <div class="flex justify-between items-center"><h4 class="font-bold text-slate-800">結論與附錄 (Conclusion &amp; Appendices)</h4><i class="fa-solid fa-chevron-down text-slate-400 transition-transform"></i></div>
+                                    <div id="aar-s6" class="hidden mt-3 text-xs text-slate-600 space-y-1 border-t border-rose-200 pt-3">
+                                        <p>整體評核結語，以及支撐報告的完整佐證資料。</p>
+                                        <ul class="list-disc ml-4 space-y-1">
+                                            <li><strong>結論：</strong>整體能力表現總評，建議下一步演習重點</li>
+                                            <li><strong>附錄 A：</strong>精進計畫 (IP) 追蹤表（含負責單位、完成期限、追蹤狀態）</li>
+                                            <li><strong>附錄 B：</strong>參與人員名單</li>
+                                            <li><strong>附錄 C：</strong>EEG 原始觀察紀錄</li>
+                                            <li><strong>附錄 D：</strong>參與人員回饋問卷統計</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-500 flex items-start gap-2">
+                            <i class="fa-solid fa-circle-info text-primary mt-0.5"></i>
+                            <span>AAR 應於演習結束後 <strong>30–60 天內</strong>完成並發布；IP 追蹤表建議每季更新一次，直到所有精進項目關閉為止。</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-orange-50 rounded-xl border border-orange-200 p-6 shadow-sm">
+                        <h3 class="font-bold text-lg text-orange-900 mb-4"><i class="fa-solid fa-magnifying-glass-chart mr-2"></i>SMART 原則改善方案診斷器</h3>
+                        <p class="text-sm text-slate-700 mb-4">精進計畫必須符合 SMART：具體(S)、可衡量(M)、可達成(A)、相關聯(R)、有期限(T)。請看以下方案：</p>
+                        
+                        <div class="bg-white p-4 rounded-lg border border-slate-300 font-semibold mb-4 text-center text-lg text-slate-800">
+                            「加強人員通訊訓練。」
+                        </div>
+                        
+                        <p class="font-bold text-slate-800 mb-3 text-sm">請問這個改善方案有什麼問題？</p>
+                        <div class="space-y-3 mb-4">
+                            <button onclick="checkSmartQuiz('A')" class="w-full text-left bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-3 px-4 rounded shadow-sm text-sm transition-colors">A. 這是完美的計畫，非常精簡有力。</button>
+                            <button onclick="checkSmartQuiz('B')" class="w-full text-left bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-3 px-4 rounded shadow-sm text-sm transition-colors">B. 缺乏具體細節、可衡量的指標與完成期限 (不符合 Specific & Time-bound)。</button>
+                        </div>
+                        <div id="smartFeedback" class="hidden p-4 rounded-lg text-sm bg-white border"></div>
+                    </div>
+                </div>
+
+                <!-- ===== EEG 評核工具頁籤 ===== -->
+                <div id="eeg-tools" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">演習評核手冊 (EEG) 工具 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 05 教材</span></h2>
+                    <p class="text-slate-500 mb-6 text-sm">EEG 是評核官在演習中使用的核心工具，連結演習目標與核心能力，讓評核有所依據，而非憑印象打分數。</p>
+
+                    <!-- 四級績效評等 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-primary pl-3">四級績效評等 (Capability Target Rating)</h3>
+                        <p class="text-sm text-slate-600 mb-4">評核官依照演習評核手冊的評等原則，針對每一項關鍵任務分別評定績效等級：</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-center">
+                                <div class="text-3xl font-black text-emerald-600 mb-2">P</div>
+                                <h4 class="font-bold text-emerald-800 mb-1">順利執行</h4>
+                                <p class="text-xs text-emerald-700">Performed without Challenges<br>任務完全依計畫完成，未遇顯著困難。</p>
+                            </div>
+                            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
+                                <div class="text-3xl font-black text-yellow-600 mb-2">S</div>
+                                <h4 class="font-bold text-yellow-800 mb-1">執行時遇挑戰</h4>
+                                <p class="text-xs text-yellow-700">Performed with Some Challenges<br>任務完成，但過程有若干困難或延遲。</p>
+                            </div>
+                            <div class="bg-orange-50 border border-orange-200 rounded-lg p-4 text-center">
+                                <div class="text-3xl font-black text-orange-600 mb-2">M</div>
+                                <h4 class="font-bold text-orange-800 mb-1">重大挑戰</h4>
+                                <p class="text-xs text-orange-700">Performed with Major Challenges<br>任務勉強完成，但面臨嚴重障礙，需立即改善。</p>
+                            </div>
+                            <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
+                                <div class="text-3xl font-black text-red-600 mb-2">U</div>
+                                <h4 class="font-bold text-red-800 mb-1">無法執行</h4>
+                                <p class="text-xs text-red-700">Unable to be Performed<br>任務完全未執行，或執行後仍未達成目標。</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 評核矩陣 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-accent pl-3">評核矩陣 (Evaluation Matrix)</h3>
+                        <p class="text-sm text-slate-600 mb-4">評核不只是打等級，更要分析「計畫」與「行動」的相互關係，才能找出真正的問題根源：</p>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm border-collapse">
+                                <thead>
+                                    <tr>
+                                        <th class="border border-slate-300 p-3 bg-slate-100"></th>
+                                        <th class="border border-slate-300 p-3 bg-emerald-100 text-emerald-800">✅ 達成目標</th>
+                                        <th class="border border-slate-300 p-3 bg-red-100 text-red-800">❌ 未達成目標</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="border border-slate-300 p-3 bg-blue-50 font-bold text-blue-800 text-center">遵循計畫與 SOP</td>
+                                        <td class="border border-slate-300 p-3 bg-emerald-50">
+                                            <span class="font-bold text-emerald-700 block mb-1">計畫可行 ✅</span>
+                                            <span class="text-xs text-slate-600">記錄最佳實踐範例與優點，可作為標竿供其他單位學習。</span>
+                                        </td>
+                                        <td class="border border-slate-300 p-3 bg-yellow-50">
+                                            <span class="font-bold text-yellow-700 block mb-1">計畫需修訂 ⚠️</span>
+                                            <span class="text-xs text-slate-600">雖依計畫執行，但仍未達標 → 計畫本身有問題，應重新擬定。</span>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="border border-slate-300 p-3 bg-red-50 font-bold text-red-800 text-center">未遵循計畫與 SOP</td>
+                                        <td class="border border-slate-300 p-3 bg-blue-50">
+                                            <span class="font-bold text-blue-700 block mb-1">計畫無法運作 🔍</span>
+                                            <span class="text-xs text-slate-600">目標達成，但沒按計畫走 → 代表計畫在現場不可行，應了解原因並調整。</span>
+                                        </td>
+                                        <td class="border border-slate-300 p-3 bg-red-50">
+                                            <span class="font-bold text-red-700 block mb-1">需加強訓練 🎯</span>
+                                            <span class="text-xs text-slate-600">未依計畫且未達標 → 人員不熟悉計畫，應加強教育訓練以熟悉 SOP。</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 三層級評核法 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-secondary pl-3">三層級績效分析</h3>
+                        <p class="text-sm text-slate-600 mb-4">美國 DHS 建議的三層級評核方法，從微觀到宏觀逐步分析：</p>
+                        <div class="space-y-4">
+                            <div class="flex items-start gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                                <div class="bg-primary text-white w-10 h-10 rounded-full flex items-center justify-center shrink-0 font-bold">1</div>
+                                <div>
+                                    <h4 class="font-bold text-slate-800">專案層級 (Task Level)</h4>
+                                    <p class="text-sm text-slate-600 mt-1">確認個人或小組是否在<strong>正確時間以正確方式</strong>完成正確任務。評核教育訓練、裝備及人員需求。</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                                <div class="bg-secondary text-white w-10 h-10 rounded-full flex items-center justify-center shrink-0 font-bold">2</div>
+                                <div>
+                                    <h4 class="font-bold text-slate-800">組織/功能層級 (Organization/Functional Level)</h4>
+                                    <p class="text-sm text-slate-600 mt-1">評核較大規模的單位或特定功能（如消防、醫療）是否依照計畫和政策履行職責。評核溝通、協調與規劃。</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                                <div class="bg-accent text-white w-10 h-10 rounded-full flex items-center justify-center shrink-0 font-bold">3</div>
+                                <div>
+                                    <h4 class="font-bold text-blue-800">任務層級 (Mission Level)</h4>
+                                    <p class="text-sm text-slate-600 mt-1">最高層次：<strong>是否成功完成整體任務？</strong>檢視不同單位的跨部門整合是否有效，及整備策略的整體成效。</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
+                            <i class="fa-solid fa-lightbulb mr-2"></i><strong>重要提醒：</strong>複雜度較低的演習不需同時考量三個層級。討論型演習（如 TTX）通常著重於「任務層級」的討論即可。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 演習文件體系頁籤 ===== -->
+                <div id="docs" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">演習文件體系 <span class="source-badge"><i class="fa-solid fa-book"></i> 來源: 03 教材</span></h2>
+                    <p class="text-slate-500 mb-6 text-sm">不同類型的演習需要不同的文件，且各文件有其特定的發放對象。完整的文件體系是演習品質的保障。</p>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-primary pl-3">演習文件對照表</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-primary text-white">
+                                        <th class="border border-blue-800 p-3 text-left">文件名稱</th>
+                                        <th class="border border-blue-800 p-3 text-center">討論型</th>
+                                        <th class="border border-blue-800 p-3 text-center">操作型</th>
+                                        <th class="border border-blue-800 p-3 text-left">發放對象</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-slate-700">
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-semibold">狀況手冊 (SitMan)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3 text-center text-slate-400">—</td>
+                                        <td class="border border-slate-200 p-3">所有參與人員</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50 bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-semibold">促成者/主推官手冊 (Facilitator's Guide)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3 text-center text-slate-400">—</td>
+                                        <td class="border border-slate-200 p-3">促成者/主推官</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-semibold">演習計畫 (ExPlan)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-slate-400">—</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3">參與者、觀察員</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50 bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-semibold">控制官/評核官手冊 (C/E Handbook)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-slate-400">—</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3">控制官、評核官</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50 border-l-4 border-l-accent">
+                                        <td class="border border-slate-200 p-3 font-bold text-orange-700">主要境況清單 (MSEL)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-yellow-500 font-bold">△ 複雜型</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3">控制官、評核官、模擬人員</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50 bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-semibold">演習範疇協定 (XPA)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-slate-400">—</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3">演習規劃團隊</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-bold text-emerald-700">演習評核手冊 (EEGs)</td>
+                                        <td class="border border-slate-200 p-3 text-center text-yellow-500 font-bold">△ TTX用</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3">評核官</td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-50 bg-slate-50">
+                                        <td class="border border-slate-200 p-3 font-semibold">參與人員回饋表</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3 text-center text-emerald-600 font-bold">✅</td>
+                                        <td class="border border-slate-200 p-3">所有參與人員</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 各文件說明 -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                            <h4 class="font-bold text-slate-800 mb-2 flex items-center gap-2"><i class="fa-solid fa-file-lines text-blue-500"></i> 狀況手冊 (SitMan)</h4>
+                            <p class="text-xs text-slate-600">提供給所有參與人員的主要參考材料。內容包含演習總論（範疇、目標、核心能力）、狀況模組、以及每個模組的討論問題。<strong>不含 MSEL 腳本細節</strong>。</p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                            <h4 class="font-bold text-slate-800 mb-2 flex items-center gap-2"><i class="fa-solid fa-map text-green-500"></i> 演習計畫 (ExPlan)</h4>
+                            <p class="text-xs text-slate-600">操作型演習的公開摘要文件，說明演習範疇、目標、驗證的核心能力。<strong>演習前應分發給所有參演單位</strong>，讓所有人了解演習的整體框架。</p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-t-4 border-t-orange-400">
+                            <h4 class="font-bold text-orange-700 mb-2 flex items-center gap-2"><i class="fa-solid fa-gamepad text-orange-500"></i> 控制官/評核官手冊 (C/E Handbook)</h4>
+                            <p class="text-xs text-slate-600">機密文件，詳細敘述境況與後勤資訊。控制官部分包含 MSEL 管理架構；評核計畫部分提供評核方法及觀察重點。<strong>嚴禁發放給參演者。</strong></p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-t-4 border-t-emerald-500">
+                            <h4 class="font-bold text-emerald-700 mb-2 flex items-center gap-2"><i class="fa-solid fa-clipboard-check text-emerald-500"></i> 演習評核手冊 (EEGs)</h4>
+                            <p class="text-xs text-slate-600">評核官的核心工具。列出每個演習目標對應的核心能力、能力目標、關鍵任務與績效評等標準。提供結構化的觀察記錄表格。</p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm md:col-span-2">
+                            <h4 class="font-bold text-slate-800 mb-2 flex items-center gap-2"><i class="fa-solid fa-handshake text-purple-500"></i> 演習範疇協定 (XPA, Extent of Play Agreement)</h4>
+                            <p class="text-xs text-slate-600">規劃團隊與各參演單位之間的書面協定，確認演習的條件與邊界。包含：哪些系統真實啟動、哪些模擬替代、哪些人員實際動員等。<strong>避免「範疇蔓延 (Scope Creep)」</strong>最重要的工具。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 更新後的參考資料頁籤 ===== -->
+                <div id="references" class="tab-content">
+                    <h2 class="text-2xl font-bold text-dark mb-2">參考資料與延伸閱讀</h2>
+                    <p class="text-slate-500 mb-6 text-sm">本系統內容依據內政部消防署教材與 HSEEP 指導手冊建置，以下提供正式來源與延伸閱讀連結。</p>
+
+                    <!-- 本課程教材 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-primary pl-3"><i class="fa-solid fa-chalkboard-user text-primary mr-2"></i>本課程教材</h3>
+                        <ul class="space-y-3">
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-pdf text-red-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">HSEEP 桌上演習指導手冊（114年12月最新版）</span><p class="text-xs text-slate-500 mt-0.5">內政部消防署出版，主編：王价巨。本課程核心參考文件。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">00_制度背景與精神（王价巨老師）</span><p class="text-xs text-slate-500 mt-0.5">緊急管理基礎、美國 NIMS/ICS/NRF/ESF 體系、整備作業循環。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">01_HSEEP 基礎知識</span><p class="text-xs text-slate-500 mt-0.5">HSEEP 目的、適用性與範圍、五大任務範疇與核心能力。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">02_HSEEP 專案管理（演習類型）</span><p class="text-xs text-slate-500 mt-0.5">七大演習類型完整說明、整合性整備規劃工作坊（IPPW）。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">03_演習設計與開發</span><p class="text-xs text-slate-500 mt-0.5">五大規劃會議、演習規劃團隊、SMART目標、演習文件體系。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">04_演習執行</span><p class="text-xs text-slate-500 mt-0.5">控制架構、定位簡報、Hotwash、演習匯報流程。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">05_演習評核</span><p class="text-xs text-slate-500 mt-0.5">評核小組架構、EEG工具、四級績效評等（P/S/M/U）、評核矩陣。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">06_精進規劃（AAR/IP）</span><p class="text-xs text-slate-500 mt-0.5">SMART 改善行動原則、精進計畫格式與追蹤方法。</p></div></li>
+                            <li class="flex items-start gap-3"><i class="fa-solid fa-file-powerpoint text-orange-500 mt-1 text-lg"></i><div><span class="font-semibold text-slate-800">07_操作型演習的 Inject 與 MSEL</span><p class="text-xs text-slate-500 mt-0.5">即時狀況類型、MSEL 擬定格式、MSEL 管理人角色。</p></div></li>
+                        </ul>
+                    </div>
+
+                    <!-- 美國 FEMA 官方原典 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-secondary pl-3"><i class="fa-solid fa-globe text-secondary mr-2"></i>美國 FEMA 官方原典文件</h3>
+                        <ul class="space-y-4">
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-file-pdf text-red-500 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://www.fema.gov/emergency-managers/national-preparedness/exercises/hseep" target="_blank" class="font-semibold text-blue-700 hover:underline">HSEEP Doctrine 2020 <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">HSEEP 核心指導文件，本課程主要依據。含演習週期、EEG 範本、MSEL 範本、AAR 範本下載。</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-file-pdf text-red-500 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://www.fema.gov/sites/default/files/2020-06/national_preparedness_goal_2nd_edition.pdf" target="_blank" class="font-semibold text-blue-700 hover:underline">National Preparedness Goal (第2版) <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">五大任務範疇與 32 項核心能力的官方來源文件。</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-file-pdf text-red-500 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://www.fema.gov/sites/default/files/2020-07/fema_nims_doctrine-2017.pdf" target="_blank" class="font-semibold text-blue-700 hover:underline">NIMS Doctrine 2017 <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">國家事故管理系統，含 ICS 事故指揮系統架構完整說明。</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-file-pdf text-red-500 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://www.fema.gov/sites/default/files/2020-10/fema_national-response-framework_fourth-edition_oct-2019.pdf" target="_blank" class="font-semibold text-blue-700 hover:underline">National Response Framework (第4版) <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">國家應變架構，說明聯邦、州、地方各層級協調機制。</p>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- 台灣本土法規 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-emerald-500 pl-3"><i class="fa-solid fa-scale-balanced text-emerald-600 mr-2"></i>台灣本土法規依據</h3>
+                        <ul class="space-y-4">
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-building-columns text-emerald-600 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://www.nfa.gov.tw" target="_blank" class="font-semibold text-blue-700 hover:underline">內政部消防署官網 <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">演習相關法規、公告、教材與計畫之官方發布平台。</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-scroll text-emerald-600 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0120014" target="_blank" class="font-semibold text-blue-700 hover:underline">災害防救法 <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">台灣防救災演習的法律依據，規範各級政府辦理演習的義務與程序。</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <i class="fa-solid fa-scroll text-emerald-600 mt-1 text-lg shrink-0"></i>
+                                <div>
+                                    <a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=F0070001" target="_blank" class="font-semibold text-blue-700 hover:underline">全民防衛動員準備法 <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i></a>
+                                    <p class="text-xs text-slate-500 mt-0.5">全民防衛動員體系的法律基礎，與防災演習體系相輔相成。</p>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- 學術參考文獻 -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 border-l-4 border-purple-500 pl-3"><i class="fa-solid fa-graduation-cap text-purple-600 mr-2"></i>學術參考文獻</h3>
+                        <ul class="space-y-3 text-sm text-slate-700">
+                            <li class="p-3 bg-slate-50 rounded border border-slate-200">
+                                Serra-Llobet, A., et al. (2023). Risk as a process: Moving from static risk maps to risk as a continuous process. <em>Frontiers in Environmental Science</em>, 11.
+                            </li>
+                            <li class="p-3 bg-slate-50 rounded border border-slate-200">
+                                Yamori, K., & Goltz, J. D. (2021). Disasters without Borders: The Coronavirus Pandemic, Global Climate Change and the Ascendancy of the Sendai Framework—Collaborative Paths to Multiple Hazard Risk Reduction. <em>International Journal of Environmental Research and Public Health</em>, 18(6), 3299.
+                            </li>
+                        </ul>
+                        <p class="text-xs text-slate-400 mt-4"><i class="fa-solid fa-circle-info mr-1"></i>以上學術文獻引用自 00_制度背景與精神教材（王价巨老師）。</p>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- 登入控制邏輯 ---
+        function handleLogin() {
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+            const errorDiv = document.getElementById('loginError');
+            if(user === 'ttfd001' && pass === '1234') {
+                document.getElementById('loginOverlay').style.display = 'none';
+                document.getElementById('mainApp').style.display = 'block';
+                errorDiv.classList.add('hidden');
+            } else {
+                errorDiv.classList.remove('hidden');
+            }
+        }
+        function handleEnter(e) { if(e.key === 'Enter') handleLogin(); }
+        function logout() {
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('mainApp').style.display = 'none';
+            document.getElementById('loginOverlay').style.display = 'flex';
+        }
+
+        // --- 安全保護機制 (防檢視原始碼) ---
+        document.addEventListener('contextmenu', e => e.preventDefault());
+        document.addEventListener('keydown', e => {
+            if (e.key === 'F12' || e.keyCode === 123) e.preventDefault();
+            if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.key === 'C' || e.key === 'c' || e.key === 'J' || e.key === 'j')) e.preventDefault();
+            if (e.ctrlKey && (e.key === 'U' || e.key === 'u')) e.preventDefault();
+        });
+
+        // --- 頁面互動：頁籤切換 ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if(btn.dataset.target === tabId) {
+                    btn.classList.add('text-primary', 'bg-blue-50');
+                    btn.classList.remove('text-slate-600');
+                } else {
+                    btn.classList.remove('text-primary', 'bg-blue-50');
+                    btn.classList.add('text-slate-600');
+                }
+            });
+        }
+
+        // --- 頁面互動：摺疊與勾選 ---
+        function toggleAccordion(id) {
+            const el = document.getElementById(id);
+            const icon = el.previousElementSibling.querySelector('.fa-chevron-down');
+            el.classList.toggle('hidden');
+            icon.style.transform = el.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)';
+        }
+        function toggleCheck(label) {
+            const cb = label.querySelector('input');
+            const span = label.querySelector('span');
+            cb.checked ? span.classList.add('checked') : span.classList.remove('checked');
+            updateBriefingCounter();
+        }
+        function updateBriefingCounter() {
+            const total = document.querySelectorAll('#briefings input[type="checkbox"]').length;
+            const done = document.querySelectorAll('#briefings input[type="checkbox"]:checked').length;
+            const pct = total ? Math.round(done / total * 100) : 0;
+            document.getElementById('briefing-counter').textContent = `已完成 ${done} / ${total} 項`;
+            document.getElementById('briefing-progress-bar').style.width = pct + '%';
+            const bar = document.getElementById('briefing-progress-bar');
+            bar.className = bar.className.replace(/bg-\w+-\d+/, pct === 100 ? 'bg-emerald-500' : 'bg-primary');
+        }
+        function resetBriefingChecks() {
+            document.querySelectorAll('#briefings input[type="checkbox"]').forEach(cb => {
+                cb.checked = false;
+                const span = cb.closest('label').querySelector('span');
+                if (span) span.classList.remove('checked');
+            });
+            updateBriefingCounter();
+        }
+
+        // --- 演習類型診斷器（多階段決策樹）---
+        const diagTree = {
+            1: {
+                q: 'Q1：本次演習是否需要「實際動員」人員、車輛與機具至現場？',
+                yes: 2, no: 'A'
+            },
+            2: {
+                q: 'Q2：需要開設「應變指揮中心（EOC）」嗎？',
+                yes: 3, no: 'B'
+            },
+            3: {
+                q: 'Q3：需要在現場執行「實際搜救、火場鎮壓或傷患後送」操演嗎？',
+                yes: 'C', no: 'D'
+            },
+            'A': {
+                q: 'Q2：主要目的是「產出計畫、SOP 或政策文件」嗎？',
+                yes: 'E', no: 'F'
+            },
+            'F': {
+                q: 'Q3：有明確的假想情境（如地震、火災），讓學員進行決策討論嗎？',
+                yes: 'G', no: 'H'
+            }
+        };
+        const diagResults = {
+            'B': { icon: '🔧', color: 'blue', title: '推薦：單項操演 (Drill)', desc: '測試單一特定操作技能', detail: '需要實際動員人員裝備，但不需開設 EOC，亦不需多單位跨部門協調。適用於驗證消防水線部署、通訊設備操作等單一能力。' },
+            'C': { icon: '🚒', color: 'red', title: '推薦：全尺度實兵演習 (FSE)', desc: '最完整的壓力測試', detail: '需開設 EOC 及前進指揮所（ICP），執行實際搜救操演並啟動所有通訊裝備。資源需求最大，適用於整備成熟階段的總驗收。' },
+            'D': { icon: '📡', color: 'indigo', title: '推薦：功能演習 (FE)', desc: '指揮節點協調——人員不動，訊息動', detail: '需啟動應變中心，透過即時訊息模擬災情，評核 EOC 的協調整合能力。不需實際動員裝備至現場，但通訊壓力完全真實。' },
+            'E': { icon: '🗂️', color: 'emerald', title: '推薦：工作坊 (Workshop)', desc: '雙向討論，產出具體文件', detail: '適合各部門共同建立緊急應變計畫、標準作業程序（SOP）、相互支援協定等書面成果。需要有促成者引導討論。' },
+            'G': { icon: '♟️', color: 'slate', title: '推薦：桌上型演練 (TTX)', desc: '低壓力、深度討論情境應變', detail: '在假設情境下，讓首長、幕僚針對模擬境況進行小組討論。不需啟動 EOC，適合驗證計畫可行性與磨合跨部門默契。' },
+            'H': { icon: '📢', color: 'gray', title: '推薦：研討 (Seminar)', desc: '單向簡報，建立共識', detail: '由主推官主導，介紹新計畫、新政策或新法規，以建立參與者的共同認知。氣氛最輕鬆，最不受時間限制。' }
+        };
+        let diagPath = [];
+
+        function diagStep(step, ans) {
+            const node = diagTree[step];
+            const next = ans ? node.yes : node.no;
+            diagPath.push(step);
+            // 更新進度點
+            const depth = diagPath.length;
+            for (let i = 1; i <= 3; i++) {
+                const dot = document.getElementById('prog-' + i);
+                if (!dot) continue;
+                if (i <= depth) { dot.className = 'w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center text-xs font-bold'; }
+                else if (i === depth + 1) { dot.className = 'w-6 h-6 rounded-full bg-secondary text-white flex items-center justify-center text-xs font-bold'; }
+                else { dot.className = 'w-6 h-6 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center text-xs font-bold'; }
+            }
+            if (typeof next === 'string' && diagResults[next]) {
+                showDiagResult(next);
+            } else {
+                const nextNode = diagTree[next];
+                document.getElementById('diagQuestion').textContent = nextNode.q;
+                const btns = document.getElementById('diagButtons');
+                btns.innerHTML = `<button onclick="diagStep('${next}', true)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-8 rounded-lg shadow transition-colors">✅ 是</button>
+                                  <button onclick="diagStep('${next}', false)" class="bg-slate-500 hover:bg-slate-600 text-white font-bold py-3 px-8 rounded-lg shadow transition-colors">❌ 否</button>`;
+            }
+        }
+        function showDiagResult(key) {
+            const r = diagResults[key];
+            const colorMap = { blue: 'border-blue-500 bg-blue-50', red: 'border-red-500 bg-red-50', indigo: 'border-indigo-500 bg-indigo-50', emerald: 'border-emerald-500 bg-emerald-50', slate: 'border-slate-500 bg-slate-100', gray: 'border-gray-400 bg-gray-50' };
+            document.getElementById('diagQuestion').style.display = 'none';
+            document.getElementById('diagButtons').style.display = 'none';
+            const resDiv = document.getElementById('diagResult');
+            resDiv.className = `mt-6 p-6 rounded-lg border-2 border-dashed text-center ${colorMap[r.color]} block`;
+            document.getElementById('resIcon').innerHTML = `<span style="font-size:2.5rem">${r.icon}</span>`;
+            document.getElementById('resTitle').textContent = r.title;
+            document.getElementById('resDesc').textContent = r.desc;
+            document.getElementById('resDetail').textContent = '📌 ' + r.detail;
+            resDiv.classList.remove('hidden');
+        }
+        function resetDiagnostic() {
+            diagPath = [];
+            document.getElementById('diagQuestion').textContent = diagTree[1].q;
+            document.getElementById('diagQuestion').style.display = 'block';
+            document.getElementById('diagButtons').innerHTML = `<button onclick="diagStep(1, true)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-8 rounded-lg shadow transition-colors">✅ 是，需要實際動員</button>
+                <button onclick="diagStep(1, false)" class="bg-slate-500 hover:bg-slate-600 text-white font-bold py-3 px-8 rounded-lg shadow transition-colors">📄 否，以討論/紙上為主</button>`;
+            document.getElementById('diagButtons').style.display = 'flex';
+            document.getElementById('diagResult').classList.add('hidden');
+            for (let i = 1; i <= 3; i++) {
+                const dot = document.getElementById('prog-' + i);
+                if (!dot) continue;
+                dot.className = i === 1 ? 'w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center text-xs font-bold' : 'w-6 h-6 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center text-xs font-bold';
+            }
+        }
+
+        // --- [新增/擴充] MSEL 糾錯測驗 (支援三大雷區) ---
+        function checkInjectError(qNumber, ans) {
+            const feedback = document.getElementById('injectFeedback_' + qNumber);
+            feedback.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'border-red-200', 'bg-green-50', 'text-green-700', 'border-green-200');
+            
+            if (qNumber === 1) {
+                if (ans === 'B') {
+                    feedback.classList.add('bg-green-50', 'text-green-700', 'border-green-200');
+                    feedback.innerHTML = '<i class="fa-solid fa-circle-check mr-2"></i><strong>完全正確！</strong><br>這個 Inject 缺少了最重要的「預期行動」。沒有預期行動的 Inject 只是無效的干擾。<br><br><span class="text-slate-600 text-xs">✅ 正確寫法示範：「由災情查報組(SimCell)透過無線電，通報前進指揮官國小受損。預期行動：下令疏散。」</span>';
+                } else {
+                    feedback.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+                    feedback.innerHTML = '<i class="fa-solid fa-circle-xmark mr-2"></i><strong>答錯了喔！</strong><br>原句已經有了時間 (10:30) 與情境 (地震受損)，它最缺乏的是「要誰做什麼動作」。請再試一次！';
+                }
+            } else if (qNumber === 2) {
+                if (ans === 'B') {
+                    feedback.classList.add('bg-green-50', 'text-green-700', 'border-green-200');
+                    feedback.innerHTML = '<i class="fa-solid fa-circle-check mr-2"></i><strong>完全正確！</strong><br>「給個交代」太過籠統，評核官無法客觀記錄參演者到底有沒有達標。必須轉化為可觀察的具體作業。<br><br><span class="text-slate-600 text-xs">✅ 正確寫法示範：「由SimCell扮演家屬撥打專線。預期行動：指揮官下令劃設『家屬接待區』並指派發言人安撫。」</span>';
+                } else {
+                    feedback.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+                    feedback.innerHTML = '<i class="fa-solid fa-circle-xmark mr-2"></i><strong>再想一下！</strong><br>演習本來就是要模擬極端情境（Worst Case Scenario），家屬抗議是合理的壓力測試。問題出在「預期行動」的寫法不具體。';
+                }
+            } else if (qNumber === 3) {
+                if (ans === 'A') {
+                    feedback.classList.add('bg-green-50', 'text-green-700', 'border-green-200');
+                    feedback.innerHTML = '<i class="fa-solid fa-circle-check mr-2"></i><strong>完全正確！</strong><br>狀況下達應該是「拋出問題」，而不是「給予答案」。如果控制官連派幾台車、穿什麼裝備都講了，那參演者就淪為接線生，無法測試決策能力。<br><br><span class="text-slate-600 text-xs">✅ 正確寫法示範：「SimCell通報東側廠門發生腐蝕性液體外洩。預期行動：指揮官依據ERG指南，下達適當的防護裝備等級及車輛調度指令。」</span>';
+                } else {
+                    feedback.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+                    feedback.innerHTML = '<i class="fa-solid fa-circle-xmark mr-2"></i><strong>答錯了喔！</strong><br>重點不在於「誰」決定車輛數量，而是 MSEL 腳本本身不應該包含「標準答案」的提示指令。';
+                }
+            }
+        }
+
+        // --- MSEL 資料集與彈出視窗 ---
+        const injectData = {
+            event1: { target: "前進指揮所 - 指揮官", method: "無線電 / 電話", desc: "國小教室嚴重裂縫，請求處置！", action: ["評估民眾風險", "調度車輛預防性疏散"] },
+            event2: { target: "新聞官 / 警戒管制組", method: "演員干擾 + Line截圖", desc: "記者衝破封鎖線，網傳水庫潰堤假消息。", action: ["引導記者至採訪區", "查證後澄清假訊息"] }
+        };
+        function openInject(id) {
+            const d = injectData[id]; if(!d) return;
+            document.getElementById('modalTitle').textContent = "Inject 詳情";
+            document.getElementById('modalTarget').textContent = d.target;
+            document.getElementById('modalMethod').textContent = d.method;
+            document.getElementById('modalDesc').textContent = d.desc;
+            document.getElementById('modalAction').innerHTML = d.action.map(i => `<li>${i}</li>`).join('');
+            document.getElementById('dynamicInjectModal').classList.remove('hidden');
+        }
+        function closeInject() { document.getElementById('dynamicInjectModal').classList.add('hidden'); }
+
+        // --- EEG 測驗批改邏輯 ---
+        const eegCorrect = { 1: 'B', 2: 'B', 3: 'B' };
+        const eegWrongMsg = {
+            1: '評核紀錄應記錄「客觀事實與時間點」，避免主觀評價或指責個人。選項 A 屬個人評價，無法作為 AAR 的證據基礎。',
+            2: '評核紀錄不應描述人員「態度」或「不尊重」。應聚焦於可測量的事實：呼叫次數、時間點、行動結果與制度缺口。',
+            3: '問題根源在於「缺乏跨部門申請 SOP」，而非個人能力。指責雙方表現，無法提出可操作的精進方向。'
+        };
+        const eegCorrectMsg = {
+            1: '<strong>正確！</strong> 記錄「客觀時間點 + 可觀察行為 + 制度建議」，是有效 EEG 紀錄的三要素。',
+            2: '<strong>正確！</strong> 選項 B 將通訊失效拆解為「頻率佔用」與「通報機制」兩個可獨立追蹤的制度問題，有助於 AAR 指派改善責任。',
+            3: '<strong>正確！</strong> 延誤的根本原因是「缺乏標準表單」，而非人員能力。好的評核紀錄能讓精進計畫直接指向制度漏洞。'
+        };
+        function checkAnswer(q, ans) {
+            const feedback = document.getElementById('feedback_'+q);
+            feedback.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'border-red-200', 'bg-green-50', 'text-green-700', 'border-green-200');
+            if(ans === eegCorrect[q]) {
+                feedback.classList.add('bg-green-50', 'text-green-700', 'border-green-200');
+                feedback.innerHTML = '<i class="fa-solid fa-circle-check mr-2"></i>' + eegCorrectMsg[q];
+            } else {
+                feedback.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+                feedback.innerHTML = '<i class="fa-solid fa-circle-xmark mr-2"></i><strong>再想想！</strong> ' + eegWrongMsg[q];
+            }
+        }
+
+        // --- SMART 精進計畫測驗 ---
+        function checkSmartQuiz(ans) {
+            const feedback = document.getElementById('smartFeedback');
+            feedback.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'border-red-200', 'bg-green-50', 'text-green-700', 'border-green-200');
+            if(ans === 'B') {
+                feedback.classList.add('bg-green-50', 'text-green-700', 'border-green-200');
+                feedback.innerHTML = '<i class="fa-solid fa-circle-check mr-2"></i><strong>正確！這是一個不良的改善計畫。</strong><br>這種計畫到了明年演習還是會再發生一次。<br><br><span class="text-slate-600 text-xs">✅ <strong>SMART 改寫示範：</strong>「由搶救科負責，於 12 月底前，完成 3 場無線電實作訓練，並更新 SOP 手冊。」</span>';
+            } else {
+                feedback.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+                feedback.innerHTML = '<i class="fa-solid fa-circle-xmark mr-2"></i><strong>再想一下！</strong><br>這句話雖然精簡，但「誰來做？」、「何時做完？」、「怎樣算加強？」通通沒有定義。請重新選擇。';
+            }
+        }
+    </script>
+</body>
+</html>
