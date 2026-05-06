@@ -1434,12 +1434,12 @@
     </div>
 
     <script>
-        // --- 登入控制邏輯 ---
+        // --- 登入控制邏輯 ---//帳號密碼
         function handleLogin() {
             const user = document.getElementById('username').value;
             const pass = document.getElementById('password').value;
             const errorDiv = document.getElementById('loginError');
-            if(user === 'ttfd001' && pass === '1234') {
+            if(user === 'admin' && pass === '1234') {
                 document.getElementById('loginOverlay').style.display = 'none';
                 document.getElementById('mainApp').style.display = 'block';
                 errorDiv.classList.add('hidden');
