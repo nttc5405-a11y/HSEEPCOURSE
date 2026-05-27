@@ -24,18 +24,18 @@
     <style>
         /* === 系統通用與動畫樣式 === */
         /* [擴充提示] 頁籤切換核心邏輯，帶有 active class 的區塊會顯示並自帶淡入動畫 */
-        .tab-content { display: none; }
-        .tab-content.active { display: block; animation: fadeIn 0.4s ease-out; }
+        。tab-content { display: none; }
+        。tab-content.active { display: block; animation: fadeIn 0.4s ease-out; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
         
-        .checklist-item.checked { text-decoration: line-through; color: #9ca3af; }
-        .source-badge { display: inline-flex; align-items: center; gap: 0.25rem; background-color: #e0e7ff; color: #3730a3; font-size: 0.75rem; padding: 0.125rem 0.5rem; border-radius: 9999px; font-weight: 600; border: 1px solid #c7d2fe; vertical-align: middle; margin-left: 0.5rem;}
+        。checklist-item.checked { text-decoration: line-through; color: #9ca3af; }
+        。source-badge { display: inline-flex; align-items: center; gap: 0.25rem; background-color: #e0e7ff; color: #3730a3; font-size: 0.75rem; padding: 0.125rem 0.5rem; border-radius: 9999px; font-weight: 600; border: 1px solid #c7d2fe; vertical-align: middle; margin-left: 0.5rem;}
         
         /* 隱藏主程式，直到登入成功 */
         #mainApp { display: none; }
         
         /* 防止反白選取文字 (進階保護) */
-        .no-select {
+        。no-select {
             -webkit-user-select: none;
             -ms-user-select: none;
             user-select: none;
@@ -1439,7 +1439,7 @@
             const user = document.getElementById('username').value;
             const pass = document.getElementById('password').value;
             const errorDiv = document.getElementById('loginError');
-            if(user === 'admin' && pass === '1234') {
+            if(user === 'admin' && pass === '123456') {
                 document.getElementById('loginOverlay').style.display = 'none';
                 document.getElementById('mainApp').style.display = 'block';
                 errorDiv.classList.add('hidden');
